@@ -1,0 +1,10 @@
+backend: _MacHotkeys | unavailable: -
+register errors: none
+start turn index: 0
+app in front while pressing keys: "LSDisplayName"="TextEdit"
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Left -> turn index 0
+app in front at the end: "LSDisplayName"="TextEdit"
+RESULT: FAIL (turn index 0, expected 2)
