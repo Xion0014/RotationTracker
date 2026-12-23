@@ -8,4 +8,6 @@ pressed Ctrl+Alt+Right -> turn index 2
 pressed Ctrl+Alt+Left -> turn index 3
 app in front at the end: Untitled - Notepad
 RESULT: PASS (turn index 2, expected 2)
+in front for the tracker-in-front check: Puppet a6 brr v2 — Rotation Tracker v1.4.1
+one hotkey press with the tracker in front -> turn index 1 (expected 1)
 FINAL: PASS
