@@ -15,7 +15,7 @@ import time
 sys.path.insert(0, os.getcwd())
 os.makedirs("test-results", exist_ok=True)
 PLAT = "windows" if sys.platform == "win32" else "mac"
-OUT = open(f"test-results/hotkeys-{PLAT}.txt", "w", encoding="utf-8")
+OUT = open(f"test-results/hotkeys-{os.environ.get('RT_TEST_TAG') or PLAT}.txt", "w", encoding="utf-8")
 
 
 def log(*a):

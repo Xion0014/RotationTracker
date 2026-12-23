@@ -141,8 +141,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest]          # the Mac hotkey test runs in the "mac" job
+        os: [windows-latest, macos-15-intel, macos-14]
     runs-on: ${{ matrix.os }}
+    env:
+      RT_TEST_TAG: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
