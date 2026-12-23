@@ -1,0 +1,22 @@
+backend: _MacHotkeys | unavailable: -
+register errors: none
+start turn index: 0
+CGPreflightPostEventAccess: True
+AXIsProcessTrusted: True
+CGPreflightListenEventAccess: True
+app in front for the plain-key check: "LSDisplayName"="Python"
+plain Right with the tracker in front: turn index 0 -> 1 (simulated keys DO reach apps)
+app in front while pressing keys: "LSDisplayName"="TextEdit"
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Left -> turn index 0
+app in front at the end: "LSDisplayName"="TextEdit"
+RESULT: FAIL (turn index 0, expected 2)
+--- again, posting at the session tap ---
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Left -> turn index 0
+session tap result: turn index 0
+FINAL: FAIL
