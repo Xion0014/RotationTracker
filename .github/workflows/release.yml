@@ -116,7 +116,7 @@ jobs:
           fi
       - name: Test global hotkeys (test branches)
         if: github.ref != 'refs/heads/main'
-        run: timeout 120 python tests/hotkey_ci_test.py || echo "FAILED=1" >> "$GITHUB_ENV"
+        run: python tests/hotkey_ci_test.py || echo "FAILED=1" >> "$GITHUB_ENV"
       - name: Save test results to the test branch
         if: always() && github.ref != 'refs/heads/main'
         run: |
@@ -152,7 +152,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Press hotkeys while another app is in front
-        run: timeout 120 python tests/hotkey_ci_test.py || echo "TEST_FAILED=1" >> "$GITHUB_ENV"
+        run: python tests/hotkey_ci_test.py || echo "TEST_FAILED=1" >> "$GITHUB_ENV"
       - name: Save test results to the test branch
         if: always()
         run: |

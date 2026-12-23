@@ -110,5 +110,12 @@ def run(i=0):
     sys.exit(0 if ok else 1)
 
 
+def give_up():
+    log("RESULT: FAIL (the test didn't finish in 90 seconds)")
+    OUT.close()
+    os._exit(1)
+
+
+app.after(90000, give_up)
 app.after(5000, run)          # give the other app time to open and take focus
 app.mainloop()
