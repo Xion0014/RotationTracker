@@ -54,7 +54,7 @@ The exe runs on its own, so you can move it anywhere or share it. Python is only
 
 ## Using it
 
-The app has three tabs: **Tracker**, **Paste** and **Saved**.
+The app has four tabs: **Tracker**, **Paste**, **Saved** and **Settings**.
 
 ### Tracker
 
@@ -86,6 +86,15 @@ Your saved rotations, newest first, with the boss and number of turns.
 - **Show folder** opens the folder they're kept in. Each one is a normal `.txt` or `.json` file, so you can also share or back them up from there:
   - Windows: `%APPDATA%\RotationTracker\Saved rotations`
   - Mac: `~/Library/Application Support/RotationTracker/Saved rotations`
+
+### Settings: hotkeys that work in the game
+
+Flip turns without leaving the game. On the **Settings** tab, tick **Use global hotkeys**, then click **Change…** next to *Next turn*, *Previous turn* or *Restart* and press the combo you want. These keys work even when the tracker isn't the active window.
+
+- The suggested keys are **Ctrl + Alt + →** and **Ctrl + Alt + ←**. Pick keys the game doesn't use. Plain letters need Ctrl or Alt, so you can still type them.
+- Turn on **On top** and play in windowed or borderless mode to see the tracker over the game.
+- **Windows:** works straight away. The hotkey goes to the tracker, not the game. If a key is already taken by another app, Settings says so.
+- **Mac:** macOS asks for **Input Monitoring** permission the first time (System Settings → Privacy & Security → Input Monitoring → turn on Rotation Tracker, then reopen the app). After an update you may need to turn it off and on again. On a Mac the key also still reaches the game.
 
 ## Rotation formats
 
