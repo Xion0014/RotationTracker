@@ -69,13 +69,14 @@ import re  # noqa: E402
 import threading  # noqa: E402
 import urllib.request
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
+from datetime import datetime
 
 APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -140,17 +141,27 @@ def clean(s):
     return re.sub(r"\*\*|__", "", str(s if s is not None else "")).strip()
 
 
-def load_rotation(path):
-    with open(path, encoding="utf-8-sig") as f:
-        raw = f.read()
-    stripped = raw.lstrip()
-    if stripped.startswith("{") or stripped.startswith("["):
+def is_json_source(raw):
+    s = raw.lstrip("\ufeff \t\r\n")
+    return s.startswith("{") or s.startswith("[")
+
+
+def parse_source(raw, json_expected=False):
+    """Read a rotation from text: rotation JSON, or any of the text formats."""
+    raw = raw.lstrip("\ufeff")
+    if is_json_source(raw):
         try:
             return parse_json(json.loads(raw))
         except json.JSONDecodeError as e:
-            if path.lower().endswith(".json"):
-                raise ValueError(f"This JSON file has a formatting error:\n{e}")
+            if json_expected:
+                raise ValueError(f"This JSON has a formatting error:\n{e}")
     return parse_text(raw)
+
+
+def load_rotation(path):
+    with open(path, encoding="utf-8-sig") as f:
+        raw = f.read()
+    return parse_source(raw, json_expected=path.lower().endswith(".json"))
 
 
 def _unit_line(u, prefix=""):
@@ -747,8 +758,7 @@ def parse_text(raw):
 
     if not turns:
         raise ValueError(
-            "No turns were found.\n\nIn a text file, start each turn with a line like\n"
-            "TURN 1   or   Break 2   or   [Any name]"
+            "No turns were found.\nStart each turn on its own line with T1, B1, TURN 1 or Break 2."
         )
     return {"title": title, "meta": meta, "notes": "\n".join(notes), "team": team, "turns": turns,
             "units": units, "personas": personas, "btn_names": btn_names}
@@ -757,6 +767,78 @@ def parse_text(raw):
 # ----------------------------------------------------------------------------
 # Config
 # ----------------------------------------------------------------------------
+# ----------------------------------------------------------------------------
+# Saved rotations (a folder of the original .txt / .json files)
+# ----------------------------------------------------------------------------
+def data_dir():
+    home = os.path.expanduser("~")
+    if sys.platform == "win32":
+        base = os.environ.get("APPDATA") or home
+    elif IS_MAC:
+        base = os.path.join(home, "Library", "Application Support")
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or os.path.join(home, ".local", "share")
+    return os.path.join(base, "RotationTracker")
+
+
+def library_dir():
+    d = os.environ.get("RT_LIBRARY_DIR") or os.path.join(data_dir(), "Saved rotations")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def safe_name(name):
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', " ", str(name)).strip(" .")
+    return re.sub(r"\s+", " ", name)[:80] or "Rotation"
+
+
+def library_path(name, raw):
+    return os.path.join(library_dir(), safe_name(name) + (".json" if is_json_source(raw) else ".txt"))
+
+
+def library_save(raw, name, replace=None):
+    """Save rotation text under name. replace: an existing saved file this one takes over from."""
+    path = library_path(name, raw)
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(raw.lstrip("\ufeff").rstrip() + "\n")
+    if replace and os.path.abspath(replace) != os.path.abspath(path) and os.path.exists(replace):
+        os.remove(replace)
+    return path
+
+
+def library_entries():
+    """Every saved rotation, newest first."""
+    out = []
+    d = library_dir()
+    for n in os.listdir(d):
+        p = os.path.join(d, n)
+        if not os.path.isfile(p) or os.path.splitext(n)[1].lower() not in (".txt", ".json"):
+            continue
+        e = {"path": p, "name": os.path.splitext(n)[0], "mtime": os.path.getmtime(p),
+             "title": "", "turns": 0, "boss": "", "error": ""}
+        try:
+            rot = load_rotation(p)
+            e["title"], e["turns"] = rot["title"], len(rot["turns"])
+            e["boss"] = next((m.split(":", 1)[1].strip() for m in rot["meta"] if m.startswith("Boss:")), "")
+        except Exception as ex:
+            e["error"] = str(ex).splitlines()[0]
+        out.append(e)
+    out.sort(key=lambda e: e["mtime"], reverse=True)
+    return out
+
+
+def reveal_in_file_manager(path):
+    try:
+        if sys.platform == "win32":
+            os.startfile(path)
+        elif IS_MAC:
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
+    except Exception:
+        pass
+
+
 def load_cfg():
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
@@ -1020,6 +1102,17 @@ class App(tk.Tk):
         st.configure("Dark.Vertical.TScrollbar", background=CARD, troughcolor=BG, bordercolor=BG,
                      arrowcolor=MUTED, lightcolor=CARD, darkcolor=CARD)
         st.map("Dark.Vertical.TScrollbar", background=[("active", "#3a3f4b")])
+        st.configure("Dark.TNotebook", background=BG, borderwidth=0, tabmargins=(10, 8, 10, 0))
+        st.configure("Dark.TNotebook.Tab", background=PANEL, foreground=MUTED, borderwidth=0,
+                     padding=(12, 5), font=self.f(10, "bold"), lightcolor=PANEL, bordercolor=BG)
+        st.map("Dark.TNotebook.Tab", background=[("selected", CARD), ("active", "#2f3440")],
+               foreground=[("selected", FG)], lightcolor=[("selected", ACCENT)])
+        st.configure("Dark.Treeview", background=PANEL, fieldbackground=PANEL, foreground=FG,
+                     rowheight=int(28 * self.scale * FONT_BASE), borderwidth=0, font=self.f(11))
+        st.map("Dark.Treeview", background=[("selected", ACCENT)], foreground=[("selected", "white")])
+        st.configure("Dark.Treeview.Heading", background=CARD, foreground=MUTED, borderwidth=0,
+                     font=self.f(10, "bold"), relief="flat")
+        st.map("Dark.Treeview.Heading", background=[("active", "#3a3f4b")])
         self.option_add("*TCombobox*Listbox.background", PANEL)
         self.option_add("*TCombobox*Listbox.foreground", FG)
         self.option_add("*TCombobox*Listbox.selectBackground", ACCENT)
@@ -1036,8 +1129,20 @@ class App(tk.Tk):
         return b
 
     def _build(self):
+        # Tabs: Tracker | Paste | Saved
+        self.nb = ttk.Notebook(self, style="Dark.TNotebook")
+        self.nb.pack(fill="both", expand=True)
+        self.tracker = tk.Frame(self.nb, bg=BG)
+        self.paste_tab = tk.Frame(self.nb, bg=BG)
+        self.saved_tab = tk.Frame(self.nb, bg=BG)
+        self.nb.add(self.tracker, text="  Tracker  ")
+        self.nb.add(self.paste_tab, text="  Paste  ")
+        self.nb.add(self.saved_tab, text="  Saved  ")
+        self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+        root = self.tracker
+
         # Toolbar
-        self.toolbar = tk.Frame(self, bg=BG)
+        self.toolbar = tk.Frame(root, bg=BG)
         self.toolbar.pack(fill="x", padx=10, pady=(10, 4))
         self._btn(self.toolbar, "Open\u2026", self.choose_file).pack(side="left")
         self._btn(self.toolbar, "Team", self.show_team).pack(side="left", padx=(6, 0))
@@ -1053,13 +1158,13 @@ class App(tk.Tk):
         self._btn(self.toolbar, "A\u2212", lambda: self.zoom(-0.1)).pack(side="right", padx=(0, 4))
 
         # Header
-        self.header = tk.Frame(self, bg=BG)
+        self.header = tk.Frame(root, bg=BG)
         self.header.pack(fill="x", padx=12)
         self.title_lbl = tk.Label(self.header, bg=BG, fg=MUTED, anchor="w", justify="left")
         self.title_lbl.pack(fill="x")
 
         # Turn row
-        self.turn_row = tk.Frame(self, bg=BG)
+        self.turn_row = tk.Frame(root, bg=BG)
         self.turn_row.pack(fill="x", padx=12, pady=(6, 0))
         self.turn_lbl = tk.Label(self.turn_row, bg=BG, fg=FG, anchor="w")
         self.turn_lbl.pack(side="left")
@@ -1069,14 +1174,14 @@ class App(tk.Tk):
         self.jump.pack(side="right", pady=(6, 0))
         self.jump.bind("<<ComboboxSelected>>", lambda e: self.go(self.jump.current()))
 
-        self.bar = tk.Canvas(self, height=6, bg=PANEL, highlightthickness=0)
+        self.bar = tk.Canvas(root, height=6, bg=PANEL, highlightthickness=0)
         self.bar.pack(fill="x", padx=12, pady=(6, 4))
 
-        self.note_lbl = tk.Label(self, bg=BG, fg=NOTE_FG, anchor="w", justify="left")
+        self.note_lbl = tk.Label(root, bg=BG, fg=NOTE_FG, anchor="w", justify="left")
         self.note_lbl.pack(fill="x", padx=12)
 
         # Bottom nav (packed before the list so it stays visible)
-        self.nav = tk.Frame(self, bg=BG)
+        self.nav = tk.Frame(root, bg=BG)
         self.nav.pack(side="bottom", fill="x", padx=10, pady=10)
         self.prev_btn = self._btn(self.nav, "\u25c0  Prev", self.prev, size=13, pady=10)
         self.prev_btn.pack(side="left", fill="x", expand=True, padx=(0, 5))
@@ -1085,7 +1190,7 @@ class App(tk.Tk):
         self.next_btn.pack(side="left", fill="x", expand=True, padx=(5, 0))
 
         # Scrollable actions list
-        wrap = tk.Frame(self, bg=BG)
+        wrap = tk.Frame(root, bg=BG)
         wrap.pack(fill="both", expand=True, padx=10, pady=(6, 0))
         self.canvas = tk.Canvas(wrap, bg=BG, highlightthickness=0)
         self.vsb = self._scrollbar(wrap, self.canvas.yview)
@@ -1103,22 +1208,426 @@ class App(tk.Tk):
 
         self.bind("<Configure>", self._on_window_resize)
 
+        self._build_paste_tab()
+        self._build_saved_tab()
+
+    def _on_tracker(self):
+        try:
+            return self.nb.select() == str(self.tracker)
+        except tk.TclError:
+            return True
+
+    def _tracker_key(self, fn):
+        """Shortcut that only works on the Tracker tab, and never while typing."""
+        def handler(e):
+            if isinstance(e.widget, (tk.Text, tk.Entry, ttk.Entry, ttk.Treeview)):
+                return None
+            if not self._on_tracker():
+                return None
+            fn()
+            return None
+        return handler
+
     def _bind_keys(self):
         for k in ("<Right>", "<space>", "<Return>", "<Next>", "<d>", "<D>"):
-            self.bind(k, lambda e: self.next())
+            self.bind(k, self._tracker_key(self.next))
         for k in ("<Left>", "<BackSpace>", "<Prior>", "<a>", "<A>"):
-            self.bind(k, lambda e: self.prev())
-        self.bind("<Home>", lambda e: self.go(0))
-        self.bind("<End>", lambda e: self.go(len(self.rot["turns"]) - 1) if self.rot else None)
+            self.bind(k, self._tracker_key(self.prev))
+        self.bind("<Home>", self._tracker_key(lambda: self.go(0)))
+        self.bind("<End>", self._tracker_key(
+            lambda: self.go(len(self.rot["turns"]) - 1) if self.rot else None))
         self.bind(f"<{MOD}-o>", lambda e: self.choose_file())
-        self.bind("<t>", lambda e: self.show_team())
-        self.bind("<T>", lambda e: self.show_team())
+        self.bind("<t>", self._tracker_key(self.show_team))
+        self.bind("<T>", self._tracker_key(self.show_team))
         self.bind(f"<{MOD}-plus>", lambda e: self.zoom(0.1))
         self.bind(f"<{MOD}-equal>", lambda e: self.zoom(0.1))
         self.bind(f"<{MOD}-minus>", lambda e: self.zoom(-0.1))
+        self.bind(f"<{MOD}-s>", lambda e: self.paste_save() if self.nb.select() == str(self.paste_tab)
+                  else self.save_current())
 
     def _on_wheel(self, e):
+        if not self._on_tracker():
+            return
         self.canvas.yview_scroll(int(-e.delta / 120) or (-1 if e.delta > 0 else 1), "units")
+
+    def _on_tab_changed(self, e=None):
+        sel = self.nb.select()
+        if sel == str(self.saved_tab):
+            self.refresh_saved()
+        elif sel == str(self.paste_tab):
+            self.paste_text.focus_set()
+        elif sel == str(self.tracker):
+            self.focus_set()
+
+    # ---- Paste tab ----
+    def _text_box(self, parent):
+        frame = tk.Frame(parent, bg=PANEL)
+        txt = tk.Text(frame, bg=PANEL, fg=FG, insertbackground=FG, selectbackground=ACCENT,
+                      selectforeground="white", relief="flat", wrap="word", undo=True,
+                      font=self.f(11), padx=10, pady=8, highlightthickness=1,
+                      highlightbackground=CARD, highlightcolor=ACCENT)
+        sb = self._scrollbar(frame, txt.yview)
+        txt.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        txt.pack(side="left", fill="both", expand=True)
+        return frame, txt
+
+    def _build_paste_tab(self):
+        t = self.paste_tab
+        self.paste_saved_path = None      # saved file the box was loaded from / last saved to
+        self.paste_saved_raw = None
+        self._paste_job = None
+
+        top = tk.Frame(t, bg=BG)
+        top.pack(fill="x", padx=12, pady=(12, 4))
+        tk.Label(top, text="Paste a rotation", bg=BG, fg=FG, font=self.f(16, "bold"),
+                 anchor="w").pack(fill="x")
+        self.paste_hint = tk.Label(
+            top, bg=BG, fg=MUTED, font=self.f(10), anchor="w", justify="left",
+            text="Paste rotation text as people share it (T1 \u2026, B1 \u2026) or rotation JSON. "
+                 "It's checked as you type.")
+        self.paste_hint.pack(fill="x", pady=(2, 0))
+
+        btns = tk.Frame(t, bg=BG)
+        btns.pack(side="bottom", fill="x", padx=10, pady=10)
+        self._btn(btns, "Paste from clipboard", self.paste_from_clipboard).pack(side="left")
+        self._btn(btns, "Clear", self.paste_clear).pack(side="left", padx=(6, 0))
+        self.paste_load_btn = self._btn(btns, "Load into tracker  \u25b6", self.paste_load, bg=ACCENT,
+                                        fg="white", size=11, bold=True, pady=6)
+        self.paste_load_btn.pack(side="right")
+        self.paste_save_btn = self._btn(btns, "Save\u2026", self.paste_save, size=11, pady=6)
+        self.paste_save_btn.pack(side="right", padx=(0, 6))
+
+        self.paste_status = tk.Label(t, bg=BG, fg=MUTED, font=self.f(11, "bold"), anchor="w",
+                                     justify="left")
+        self.paste_status.pack(side="bottom", fill="x", padx=12)
+
+        box, self.paste_text = self._text_box(t)
+        box.pack(fill="both", expand=True, padx=12, pady=(8, 6))
+        self.paste_text.bind("<<Modified>>", self._paste_modified)
+        t.bind("<Configure>", lambda e: [w.configure(wraplength=max(200, e.width - 30))
+                                         for w in (self.paste_hint, self.paste_status)])
+        draft = self.cfg.get("paste_draft", "")
+        if draft:
+            self.paste_text.insert("1.0", draft)
+            self.paste_text.edit_modified(False)
+        self._paste_check()
+
+    def _paste_modified(self, e=None):
+        if not self.paste_text.edit_modified():
+            return
+        self.paste_text.edit_modified(False)
+        if self._paste_job:
+            self.after_cancel(self._paste_job)
+        self._paste_job = self.after(300, self._paste_check)
+
+    def _paste_raw(self):
+        return self.paste_text.get("1.0", "end-1c")
+
+    def _paste_check(self):
+        """Read the box and say what was found."""
+        self._paste_job = None
+        raw = self._paste_raw()
+        self.cfg["paste_draft"] = raw
+        self.paste_rot = None
+        if not raw.strip():
+            self.paste_status.configure(text="", fg=MUTED)
+        else:
+            try:
+                rot = parse_source(raw)
+                self.paste_rot = rot
+                teams = len(rot.get("units") or [])
+                extra = f"  \u00b7  {teams} team members" if teams else ""
+                self.paste_status.configure(
+                    fg="#4ade80", text=f"\u2714  {rot['title']}  \u2014  {len(rot['turns'])} turns found{extra}")
+            except Exception as ex:
+                self.paste_status.configure(fg=NOTE_FG, text="\u26a0  " + str(ex).strip().replace("\n\n", "\n"))
+        state = "normal" if self.paste_rot else "disabled"
+        self.paste_load_btn.configure(state=state)
+        self.paste_save_btn.configure(state=state)
+        if self.paste_saved_path and raw != self.paste_saved_raw:
+            self.paste_hint.configure(
+                text=f"Editing saved rotation \u201c{os.path.splitext(os.path.basename(self.paste_saved_path))[0]}\u201d"
+                     " \u2014 unsaved changes. Save to keep them.", fg=NOTE_FG)
+        elif self.paste_saved_path:
+            self.paste_hint.configure(
+                text=f"Saved as \u201c{os.path.splitext(os.path.basename(self.paste_saved_path))[0]}\u201d.",
+                fg=MUTED)
+
+    def paste_from_clipboard(self):
+        try:
+            clip = self.clipboard_get()
+        except tk.TclError:
+            clip = ""
+        if not clip.strip():
+            messagebox.showinfo(APP_NAME, "The clipboard is empty. Copy the rotation text first.", parent=self)
+            return
+        self.paste_text.delete("1.0", "end")
+        self.paste_text.insert("1.0", clip)
+        self._paste_forget_saved()
+        self._paste_check()
+
+    def paste_clear(self):
+        self.paste_text.delete("1.0", "end")
+        self._paste_forget_saved()
+        self._paste_check()
+
+    def _paste_forget_saved(self):
+        self.paste_saved_path = self.paste_saved_raw = None
+        self.paste_hint.configure(
+            fg=MUTED, text="Paste rotation text as people share it (T1 \u2026, B1 \u2026) or rotation JSON. "
+                           "It's checked as you type.")
+
+    def paste_load(self):
+        self._paste_check()
+        if not self.paste_rot:
+            return
+        raw = self._paste_raw()
+        if self.paste_saved_path and raw == self.paste_saved_raw and os.path.exists(self.paste_saved_path):
+            path = self.paste_saved_path
+        else:
+            # Unsaved: keep it in a scratch file so the app can reopen it on the same turn
+            os.makedirs(data_dir(), exist_ok=True)
+            path = os.path.join(data_dir(), "Last pasted" + (".json" if is_json_source(raw) else ".txt"))
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(raw)
+            self.cfg.setdefault("positions", {}).pop(os.path.abspath(path), None)
+        self.open_file(path)
+        self.nb.select(self.tracker)
+
+    def _ask_name(self, title, prompt, default):
+        return simpledialog.askstring(title, prompt, initialvalue=default, parent=self)
+
+    def _save_flow(self, raw, default_name, replace=None):
+        """Ask for a name and save; returns the saved path or None."""
+        name = self._ask_name("Save rotation", "Name for this rotation:", default_name)
+        if not name or not name.strip():
+            return None
+        path = library_path(name, raw)
+        same = replace and os.path.abspath(replace) == os.path.abspath(path)
+        if os.path.exists(path) and not same:
+            if not messagebox.askyesno(APP_NAME, f"\u201c{safe_name(name)}\u201d already exists. Replace it?",
+                                       parent=self):
+                return None
+        try:
+            new_path = library_save(raw, name, replace=replace)
+        except OSError as ex:
+            messagebox.showerror(APP_NAME, f"Couldn't save the rotation:\n\n{ex}", parent=self)
+            return None
+        # Keep the turn you're on if the saved file was renamed
+        pos = self.cfg.setdefault("positions", {})
+        if replace and os.path.abspath(replace) in pos and not same:
+            pos[os.path.abspath(new_path)] = pos.pop(os.path.abspath(replace))
+        if replace and self.path and os.path.abspath(self.path) == os.path.abspath(replace):
+            self.path = os.path.abspath(new_path)
+            self.cfg["last_file"] = self.path
+        save_cfg(self.cfg)
+        return new_path
+
+    def paste_save(self):
+        self._paste_check()
+        if not self.paste_rot:
+            return
+        raw = self._paste_raw()
+        default = (os.path.splitext(os.path.basename(self.paste_saved_path))[0]
+                   if self.paste_saved_path else self.paste_rot["title"])
+        path = self._save_flow(raw, default, replace=self.paste_saved_path)
+        if path:
+            self.paste_saved_path, self.paste_saved_raw = path, raw
+            self._paste_check()
+            # If this rotation is open in the tracker, show the saved changes
+            if self.path and os.path.abspath(self.path) == os.path.abspath(path):
+                self.open_file(path, resume=True)
+
+    # ---- Saved tab ----
+    def _build_saved_tab(self):
+        t = self.saved_tab
+        top = tk.Frame(t, bg=BG)
+        top.pack(fill="x", padx=12, pady=(12, 4))
+        tk.Label(top, text="Saved rotations", bg=BG, fg=FG, font=self.f(16, "bold"),
+                 anchor="w").pack(side="left")
+        self._btn(top, "Show folder", lambda: reveal_in_file_manager(library_dir())).pack(side="right")
+        self._btn(top, "Save current rotation", self.save_current).pack(side="right", padx=(0, 6))
+
+        btns = tk.Frame(t, bg=BG)
+        btns.pack(side="bottom", fill="x", padx=10, pady=10)
+        self.saved_btns = []
+        for label, cmd in (("Rename\u2026", self.saved_rename), ("Edit", self.saved_edit),
+                           ("Export\u2026", self.saved_export), ("Delete", self.saved_delete)):
+            b = self._btn(btns, label, cmd)
+            b.pack(side="left", padx=(0, 6))
+            self.saved_btns.append(b)
+        self.saved_open_btn = self._btn(btns, "Open in tracker  \u25b6", self.saved_open, bg=ACCENT,
+                                        fg="white", size=11, bold=True, pady=6)
+        self.saved_open_btn.pack(side="right")
+        self.saved_btns.append(self.saved_open_btn)
+
+        self.saved_empty = tk.Label(
+            t, bg=BG, fg=MUTED, font=self.f(11), justify="left", anchor="nw",
+            text="No saved rotations yet.\n\nPaste one in the Paste tab and click Save, or open a file "
+                 "and click \u201cSave current rotation\u201d.")
+
+        self.saved_frame = tk.Frame(t, bg=BG)
+        self.saved_frame.pack(fill="both", expand=True, padx=12, pady=(8, 0))
+        cols = ("name", "boss", "turns", "saved")
+        self.saved_tree = ttk.Treeview(self.saved_frame, columns=cols, show="headings",
+                                       style="Dark.Treeview", selectmode="browse")
+        for c, label, w, anchor, stretch in (("name", "Name", 260, "w", True), ("boss", "Boss", 110, "w", False),
+                                             ("turns", "Turns", 60, "center", False),
+                                             ("saved", "Saved", 120, "w", False)):
+            self.saved_tree.heading(c, text=label, anchor=anchor)
+            self.saved_tree.column(c, width=w, anchor=anchor, stretch=stretch)
+        sb = self._scrollbar(self.saved_frame, self.saved_tree.yview)
+        self.saved_tree.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self.saved_tree.pack(side="left", fill="both", expand=True)
+        self.saved_tree.tag_configure("broken", foreground=NOTE_FG)
+        self.saved_tree.bind("<Double-1>", lambda e: self.saved_open())
+        self.saved_tree.bind("<Return>", lambda e: self.saved_open())
+        self.saved_tree.bind("<Delete>", lambda e: self.saved_delete())
+        self.saved_tree.bind("<<TreeviewSelect>>", lambda e: self._saved_buttons())
+        self.saved_info = tk.Label(t, bg=BG, fg=MUTED, font=self.f(10), anchor="w", justify="left")
+        self.saved_info.pack(side="bottom", fill="x", padx=12)
+        self.saved_paths = {}
+        t.bind("<Configure>", lambda e: [w.configure(wraplength=max(200, e.width - 30))
+                                         for w in (self.saved_info, self.saved_empty)])
+
+    def refresh_saved(self, select=None):
+        tree = self.saved_tree
+        current = select or self._saved_selected()
+        tree.delete(*tree.get_children())
+        self.saved_paths = {}
+        try:
+            entries = library_entries()
+        except OSError as ex:
+            entries = []
+            self.saved_info.configure(text=f"Couldn't read the saved rotations folder: {ex}")
+        for e in entries:
+            when = datetime.fromtimestamp(e["mtime"]).strftime("%b %d, %Y")
+            turns = str(e["turns"]) if not e["error"] else "!"
+            iid = tree.insert("", "end", values=(e["name"], e["boss"], turns, when),
+                              tags=("broken",) if e["error"] else ())
+            self.saved_paths[iid] = e
+            if current and os.path.abspath(e["path"]) == os.path.abspath(current):
+                tree.selection_set(iid)
+                tree.see(iid)
+        if entries:
+            self.saved_empty.pack_forget()
+            if not self.saved_frame.winfo_ismapped():
+                self.saved_frame.pack(fill="both", expand=True, padx=12, pady=(8, 0))
+            if not tree.selection():
+                tree.selection_set(tree.get_children()[0])
+        else:
+            self.saved_frame.pack_forget()
+            self.saved_empty.pack(fill="both", expand=True, padx=12, pady=12)
+        self._saved_buttons()
+
+    def _saved_selected(self):
+        sel = self.saved_tree.selection() if hasattr(self, "saved_tree") else ()
+        e = self.saved_paths.get(sel[0]) if sel else None
+        return e["path"] if e else None
+
+    def _saved_entry(self):
+        sel = self.saved_tree.selection()
+        return self.saved_paths.get(sel[0]) if sel else None
+
+    def _saved_buttons(self):
+        e = self._saved_entry()
+        for b in self.saved_btns:
+            b.configure(state="normal" if e else "disabled")
+        if e and e["error"]:
+            self.saved_open_btn.configure(state="disabled")
+            self.saved_info.configure(fg=NOTE_FG, text="\u26a0  This one can't be read: " + e["error"]
+                                      + "  (Edit it to fix it.)")
+        elif e:
+            self.saved_info.configure(fg=MUTED, text=e["title"])
+        else:
+            self.saved_info.configure(text="")
+
+    def saved_open(self):
+        e = self._saved_entry()
+        if e and not e["error"]:
+            self.open_file(e["path"], resume=True)
+            self.nb.select(self.tracker)
+
+    def saved_edit(self):
+        e = self._saved_entry()
+        if not e:
+            return
+        with open(e["path"], encoding="utf-8-sig") as f:
+            raw = f.read().rstrip("\n")
+        self.paste_text.delete("1.0", "end")
+        self.paste_text.insert("1.0", raw)
+        self.paste_saved_path, self.paste_saved_raw = e["path"], raw
+        self._paste_check()
+        self.nb.select(self.paste_tab)
+
+    def saved_rename(self):
+        e = self._saved_entry()
+        if not e:
+            return
+        with open(e["path"], encoding="utf-8-sig") as f:
+            raw = f.read()
+        path = self._save_flow(raw, e["name"], replace=e["path"])
+        if path:
+            if self.paste_saved_path and os.path.abspath(self.paste_saved_path) == os.path.abspath(e["path"]):
+                self.paste_saved_path = path
+                self._paste_check()
+            self.refresh_saved(select=path)
+
+    def saved_delete(self):
+        e = self._saved_entry()
+        if not e:
+            return
+        if not messagebox.askyesno(APP_NAME, f"Delete \u201c{e['name']}\u201d? This can't be undone.",
+                                   icon="warning", parent=self):
+            return
+        try:
+            os.remove(e["path"])
+        except OSError as ex:
+            messagebox.showerror(APP_NAME, f"Couldn't delete it:\n\n{ex}", parent=self)
+            return
+        self.cfg.get("positions", {}).pop(os.path.abspath(e["path"]), None)
+        if self.paste_saved_path and os.path.abspath(self.paste_saved_path) == os.path.abspath(e["path"]):
+            self._paste_forget_saved()
+            self._paste_check()
+        save_cfg(self.cfg)
+        self.refresh_saved()
+
+    def saved_export(self):
+        e = self._saved_entry()
+        if not e:
+            return
+        ext = os.path.splitext(e["path"])[1]
+        dest = filedialog.asksaveasfilename(
+            parent=self, title="Export rotation", initialfile=e["name"] + ext, defaultextension=ext,
+            filetypes=[("Rotation", "*" + ext), ("All files", "*.*")])
+        if dest:
+            import shutil
+            try:
+                shutil.copyfile(e["path"], dest)
+            except OSError as ex:
+                messagebox.showerror(APP_NAME, f"Couldn't export it:\n\n{ex}", parent=self)
+
+    def save_current(self):
+        """Add the rotation open in the tracker to Saved."""
+        if not self.rot or not self.path:
+            messagebox.showinfo(APP_NAME, "Open a rotation in the tracker first.", parent=self)
+            return
+        if os.path.dirname(os.path.abspath(self.path)) == os.path.abspath(library_dir()):
+            messagebox.showinfo(APP_NAME, "This rotation is already saved.", parent=self)
+            return
+        with open(self.path, encoding="utf-8-sig") as f:
+            raw = f.read()
+        path = self._save_flow(raw, self.rot["title"])
+        if path:
+            # Keep your place: carry the current turn over to the saved copy
+            self.cfg.setdefault("positions", {})[os.path.abspath(path)] = self.idx
+            self.path = os.path.abspath(path)
+            self.cfg["last_file"] = self.path
+            save_cfg(self.cfg)
+            self.nb.select(self.saved_tab)
+            self.refresh_saved(select=path)
 
     def _on_canvas_resize(self, e):
         self.canvas.itemconfigure(self.list_win, width=e.width)

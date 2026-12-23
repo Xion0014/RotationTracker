@@ -54,6 +54,10 @@ The exe runs on its own, so you can move it anywhere or share it. Python is only
 
 ## Using it
 
+The app has three tabs: **Tracker**, **Paste** and **Saved**.
+
+### Tracker
+
 - **Open…** (`Ctrl+O`, or `⌘O` on Mac) loads a `.json` or `.txt` rotation. You can also drag a rotation file onto the exe.
 - **Next turn**: `Space`, `Enter`, `→` or `D`. **Previous turn**: `←` or `A`.
 - The dropdown jumps to any turn; **Restart** goes back to the first.
@@ -62,6 +66,26 @@ The exe runs on its own, so you can move it anywhere or share it. Python is only
 - **Updates** checks for a newer version.
 - **On top** keeps the window above the game. **A− / A+** change the text size.
 - If you close the app mid-fight, it reopens on the same turn.
+
+### Paste
+
+Paste a rotation straight from chat, in any of the formats below. As you type, the app shows what it found (for example *"22 turns found · 5 team members"*), or what's missing.
+
+- **Load into tracker** opens it right away, without saving.
+- **Save…** (`Ctrl+S` / `⌘S`) asks for a name and adds it to **Saved**.
+- **Paste from clipboard** replaces the box with what you copied. Whatever's in the box is kept when you close the app.
+
+### Saved
+
+Your saved rotations, newest first, with the boss and number of turns.
+
+- **Open in tracker** (or double-click) opens one on the turn you left it.
+- **Edit** puts it in the Paste tab; **Save…** there updates it.
+- **Rename…**, **Delete** and **Export…** (save a copy to share).
+- **Save current rotation** adds whatever is open in the tracker, such as a file you opened.
+- **Show folder** opens the folder they're kept in. Each one is a normal `.txt` or `.json` file, so you can also share or back them up from there:
+  - Windows: `%APPDATA%\RotationTracker\Saved rotations`
+  - Mac: `~/Library/Application Support/RotationTracker/Saved rotations`
 
 ## Rotation formats
 
