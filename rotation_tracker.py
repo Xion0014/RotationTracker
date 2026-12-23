@@ -1272,85 +1272,88 @@ class _WindowsHotkeys:
 
 
 class _MacHotkeys:
-    """Carbon RegisterEventHotKey: works without Accessibility permission."""
-    MODS = {"Cmd": 0x100, "Shift": 0x200, "Alt": 0x800, "Ctrl": 0x1000}
+    """A listen-only Quartz event tap. It needs the Input Monitoring permission; the key still
+    reaches the active app. (Carbon RegisterEventHotKey doesn't fire inside a Tk app.)"""
+    MODS = {"Ctrl": 0x40000, "Alt": 0x80000, "Shift": 0x20000, "Cmd": 0x100000}
+    MOD_MASK = 0x40000 | 0x80000 | 0x20000 | 0x100000
+    SETTINGS_URL = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
 
     def __init__(self, fire):
         import ctypes
-        self.ctypes = ctypes
-        self.fire = fire
-        self.carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
-        c = self.carbon
-        c.GetApplicationEventTarget.restype = ctypes.c_void_p
+        self.ctypes, self.fire = ctypes, fire
+        cg = self.cg = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        cf = self.cf = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        self.TAPCB = ctypes.CFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p,
+                                      ctypes.c_void_p)
+        cg.CGEventTapCreate.restype = ctypes.c_void_p
+        cg.CGEventTapCreate.argtypes = [ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint64,
+                                        self.TAPCB, ctypes.c_void_p]
+        cg.CGEventTapEnable.argtypes = [ctypes.c_void_p, ctypes.c_bool]
+        cg.CGEventGetIntegerValueField.restype = ctypes.c_int64
+        cg.CGEventGetIntegerValueField.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+        cg.CGEventGetFlags.restype = ctypes.c_uint64
+        cg.CGEventGetFlags.argtypes = [ctypes.c_void_p]
+        for fn in ("CGPreflightListenEventAccess", "CGRequestListenEventAccess"):
+            if hasattr(cg, fn):
+                getattr(cg, fn).restype = ctypes.c_bool
+        cf.CFMachPortCreateRunLoopSource.restype = ctypes.c_void_p
+        cf.CFMachPortCreateRunLoopSource.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
+        cf.CFRunLoopGetMain.restype = ctypes.c_void_p
+        cf.CFRunLoopAddSource.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p]
+        self.common_modes = ctypes.c_void_p.in_dll(cf, "kCFRunLoopCommonModes")
+        self._cb = self.TAPCB(self._on_event)       # keep a reference so it isn't freed
+        self.tap = None
+        self.keys = {}                              # (keycode, modifier flags) -> action
+        self.asked = False
 
-        class EventHotKeyID(ctypes.Structure):
-            _fields_ = [("signature", ctypes.c_uint32), ("id", ctypes.c_uint32)]
-
-        class EventTypeSpec(ctypes.Structure):
-            _fields_ = [("eventClass", ctypes.c_uint32), ("eventKind", ctypes.c_uint32)]
-
-        self.EventHotKeyID = EventHotKeyID
-        c.RegisterEventHotKey.argtypes = [ctypes.c_uint32, ctypes.c_uint32, EventHotKeyID, ctypes.c_void_p,
-                                          ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
-        c.RegisterEventHotKey.restype = ctypes.c_int32
-        c.UnregisterEventHotKey.argtypes = [ctypes.c_void_p]
-        c.GetEventParameter.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
-                                        ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p]
-        c.GetEventParameter.restype = ctypes.c_int32
-        self.HANDLER = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
-        c.InstallEventHandler.argtypes = [ctypes.c_void_p, self.HANDLER, ctypes.c_ulong,
-                                          ctypes.POINTER(EventTypeSpec), ctypes.c_void_p,
-                                          ctypes.POINTER(ctypes.c_void_p)]
-        c.InstallEventHandler.restype = ctypes.c_int32
-
-        def fourcc(s):
-            return int.from_bytes(s.encode(), "big")
-
-        self.SIG = fourcc("RTrk")
-        self._param, self._type = fourcc("----"), fourcc("hkid")
-        self._handler = self.HANDLER(self._on_event)        # keep a reference so it isn't freed
-        spec = EventTypeSpec(fourcc("keyb"), 5)               # kEventClassKeyboard, kEventHotKeyPressed
-        ref = ctypes.c_void_p()
-        status = c.InstallEventHandler(c.GetApplicationEventTarget(), self._handler, 1, ctypes.byref(spec),
-                                       None, ctypes.byref(ref))
-        if status != 0:
-            raise OSError(f"couldn't listen for hotkeys (error {status})")
-        self.refs, self.actions = [], []
-
-    def _on_event(self, call_ref, event, user_data):
-        hk = self.EventHotKeyID()
-        if self.carbon.GetEventParameter(event, self._param, self._type, None, self.ctypes.sizeof(hk),
-                                         None, self.ctypes.byref(hk)) == 0 and hk.signature == self.SIG:
-            if 1 <= hk.id <= len(self.actions):
-                self.fire(self.actions[hk.id - 1])
-        return 0
+    def _on_event(self, proxy, etype, event, data):
+        try:
+            if etype in (0xFFFFFFFE, 0xFFFFFFFF):   # macOS paused the tap (timeout): turn it back on
+                if self.tap:
+                    self.cg.CGEventTapEnable(self.tap, True)
+            elif etype == 10 and self.keys:         # key down
+                if not self.cg.CGEventGetIntegerValueField(event, 8):        # not a key repeat
+                    code = self.cg.CGEventGetIntegerValueField(event, 9)
+                    flags = self.cg.CGEventGetFlags(event) & self.MOD_MASK
+                    action = self.keys.get((code, flags))
+                    if action:
+                        self.fire(action)
+        except Exception:
+            pass
+        return event
 
     def start(self, keys):
-        self.stop()
+        self.keys = {}
         errors = {}
-        self.actions = list(keys)
-        for i, action in enumerate(self.actions, start=1):
-            mods, key = parse_hotkey(keys[action])
+        for action, text in keys.items():
+            mods, key = parse_hotkey(text)
             code = HOTKEY_KEYS[key][1]
             if code is None:
                 errors[action] = "this key isn't available on a Mac"
                 continue
-            flags = sum(self.MODS[m] for m in mods if m in self.MODS)
-            ref = self.ctypes.c_void_p()
-            status = self.carbon.RegisterEventHotKey(code, flags, self.EventHotKeyID(self.SIG, i),
-                                                     self.carbon.GetApplicationEventTarget(), 0,
-                                                     self.ctypes.byref(ref))
-            if status == 0:
-                self.refs.append(ref)
-            else:
-                errors[action] = ("another app is already using this key" if status == -9878
-                                  else f"macOS wouldn't register it (error {status})")
+            self.keys[(code, sum(self.MODS[m] for m in mods if m in self.MODS))] = action
+        if not self.keys:
+            return errors
+        if not self.tap:
+            self.tap = self.cg.CGEventTapCreate(1, 0, 1, 1 << 10, self._cb, None)   # session, listen-only
+            if self.tap:
+                src = self.cf.CFMachPortCreateRunLoopSource(None, self.tap, 0)
+                self.cf.CFRunLoopAddSource(self.cf.CFRunLoopGetMain(), src, self.common_modes)
+        if not self.tap:
+            if not self.asked and hasattr(self.cg, "CGRequestListenEventAccess"):
+                self.asked = True
+                self.cg.CGRequestListenEventAccess()                 # shows macOS's permission prompt
+            for action in keys:
+                errors.setdefault(action, "PERMISSION")
+            self.keys = {}
+            return errors
+        self.cg.CGEventTapEnable(self.tap, True)
         return errors
 
     def stop(self):
-        for ref in self.refs:
-            self.carbon.UnregisterEventHotKey(ref)
-        self.refs = []
+        self.keys = {}
+        if self.tap:
+            self.cg.CGEventTapEnable(self.tap, False)
 
 
 class GlobalHotkeys:
@@ -1608,6 +1611,13 @@ class App(tk.Tk):
         """Shortcut that only works on the Tracker tab, and never while typing."""
         def handler(e):
             if isinstance(e.widget, (tk.Text, tk.Entry, ttk.Entry, ttk.Treeview)):
+                return None
+            # Ctrl/Alt/Cmd + a key is a hotkey (handled by the hotkey code), not these plain shortcuts
+            try:
+                st = int(e.state)
+            except (TypeError, ValueError):
+                st = 0
+            if st & (0x4 | (0x20000 if sys.platform == "win32" else 0x8 | (0x10 if IS_MAC else 0))):
                 return None
             if not self._on_tracker() or getattr(self, "_capturing", None):
                 return None
@@ -2491,12 +2501,17 @@ class App(tk.Tk):
 
         self.hk_status = tk.Label(box, bg=BG, fg=MUTED, font=self.f(11, "bold"), anchor="w", justify="left")
         self.hk_status.pack(fill="x", pady=(8, 0))
+        if IS_MAC:
+            self._btn(box, "Open Input Monitoring settings",
+                      lambda: subprocess.Popen(["open", _MacHotkeys.SETTINGS_URL])).pack(anchor="w", pady=(8, 0))
         tips = tk.Label(box, bg=BG, fg=MUTED, font=self.f(10), anchor="w", justify="left",
                         text="Tips\n"
                              "• Turn on “On top” on the Tracker tab and play the game in windowed "
                              "or borderless mode, so you can see the tracker over it.\n"
-                             "• The key you pick goes to the tracker instead of the game, so choose one "
-                             "the game doesn't use.\n"
+                             + ("\u2022 Pick a key the game doesn't use. On a Mac the key still reaches "
+                                "the game as well.\n" if IS_MAC else
+                                "\u2022 The key you pick goes to the tracker instead of the game, so choose one "
+                                "the game doesn't use.\n") +
                              "• If a key doesn't work, another app may already use it. Pick another one.")
         tips.pack(fill="x", pady=(14, 0))
         t.bind("<Configure>", lambda e: [w.configure(wraplength=max(200, e.width - 40))
@@ -2510,6 +2525,11 @@ class App(tk.Tk):
                                              fg=FG if parse_hotkey(hk.get(action))[1] else MUTED)
         if self.hotkeys.unavailable:
             self.hk_status.configure(fg=NOTE_FG, text="⚠  " + self.hotkeys.unavailable)
+        elif errors and "PERMISSION" in errors.values():
+            self.hk_status.configure(
+                fg=NOTE_FG, text="\u26a0  macOS needs your permission first. In System Settings \u2192 Privacy & "
+                                 "Security \u2192 Input Monitoring, turn on Rotation Tracker, then quit and reopen "
+                                 "the app. (After an update you may need to turn it off and on again.)")
         elif errors:
             names = dict(HOTKEY_ACTIONS)
             self.hk_status.configure(fg=NOTE_FG, text="\n".join(
@@ -2606,11 +2626,19 @@ class App(tk.Tk):
         self._capturing = None
         self._hk_refresh()
 
+    def _plain_tracker_key(self, action):
+        """Is this hotkey one of the tracker's own keys (like →) with no Ctrl/Alt/Cmd?"""
+        mods, key = parse_hotkey(self._hk_cfg().get(action))
+        return not (mods - {"Shift"}) and key in ("Right", "Left", "Space", "PageUp", "PageDown", "Home",
+                                                  "End", "A", "D", "T")
+
     def _poll_hotkeys(self):
         while self._hotkey_queue:
             action = self._hotkey_queue.pop(0)
             if self._capturing:
                 continue
+            if IS_MAC and self._plain_tracker_key(action) and self.focus_displayof() is not None:
+                continue     # the tracker is in front and already handled this key as its own shortcut
             {"next": self.next, "prev": self.prev, "restart": self.restart}.get(action, lambda: None)()
         self.after(40, self._poll_hotkeys)
 

@@ -146,11 +146,29 @@ def run(i=0):
     log("app in front at the end:", front())
     ok = app.idx == 2
     log("RESULT:", "PASS" if ok else "FAIL", f"(turn index {app.idx}, expected 2)")
-    if PLAT == "mac" and not ok and TAP[0] == 0:
-        mac_second_pass()
-        app.after(700 * len(steps) + 2000, lambda: finish(ok or app.idx == 2))
-        return
-    finish(ok)
+    front_check(ok)
+
+
+def front_check(ok):
+    """With the tracker itself in front, one hotkey press must move exactly one turn."""
+    app.go(0)
+    app.lift()
+    app.attributes("-topmost", True)
+    app.focus_force()
+    if PLAT == "mac":
+        subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of '
+                        f'(first process whose unix id is {os.getpid()}) to true'], capture_output=True)
+
+    def go():
+        log("in front for the tracker-in-front check:", front())
+        press(["Ctrl", "Alt"], "Right")
+        app.after(900, done)
+
+    def done():
+        log(f"one hotkey press with the tracker in front -> turn index {app.idx} (expected 1)")
+        finish(ok and app.idx == 1)
+
+    app.after(1500, go)
 
 
 def finish(ok):
