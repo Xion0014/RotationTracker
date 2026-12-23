@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -405,33 +405,58 @@ TWINS_ELEMENTS = {"F/I", "P/N", "FIRE/ICE", "PSY/NUKE"}
 # Wonder's personas, so "Janosik Taru" is read as Wonder even if the rotation never lists them.
 # Personas a rotation lists itself are matched first.
 WONDER_PERSONAS = [
-    "Arsene", "Pixie", "High Pixie", "Jack Frost", "Black Frost", "King Frost", "Jack-o'-Lantern",
-    "Mandrake", "Agathion", "Silky", "Kelpie", "Kodama", "Mokoi", "Hua Po", "Orobas", "Berith",
-    "Leanan Sidhe", "Andras", "Apsaras", "Koropokkuru", "Inugami", "Nekomata", "Lilim", "Lilith",
-    "Jikokuten", "Koumokuten", "Zouchouten", "Bishamonten", "Thoth", "Janosik", "Vasuki",
-    "Dionysus", "Anubis", "Yoshitsune", "Alice", "Cybele", "Messiah", "Lucifer", "Satanael",
-    "Thor", "Odin", "Loki", "Surt", "Mot", "Seth", "Shiva", "Ganesha", "Sarasvati", "Lakshmi",
-    "Parvati", "Vishnu", "Unicorn", "Pale Rider", "White Rider", "Matador", "Daisoujou",
-    "Hell Biker", "Trumpeter", "Kaiwan", "Narcissus", "Kushinada", "Okuninushi", "Arahabaki",
-    "Kikuri-Hime", "Yamata-no-Orochi", "Chernobog", "Nebiros", "Siegfried", "Attis", "Michael",
-    "Gabriel", "Uriel", "Raphael", "Metatron", "Sandalphon", "Abaddon", "Mada", "Mithras", "Isis",
-    "Horus", "Norn", "Valkyrie", "Lamia", "Rangda", "Barong", "Garuda", "Hanuman", "Kali", "Mara",
-    "Mother Harlot", "Ishtar", "Succubus", "Incubus", "Hariti", "Kurama Tengu", "Bicorn", "Eligor",
-    "Decarabia", "Belphegor", "Beelzebub", "Asura", "Yatagarasu", "Sraosha", "Melchizedek",
-    "Queen Mab", "Titania", "Oberon", "Take-Minakata", "Futsunushi", "Kin-Ki", "Sui-Ki", "Fuu-Ki",
-    "Ongyo-Ki", "Shiki-Ouji", "Koppa Tengu", "Onmoraki", "Obariyon", "Sudama", "Makami",
-    "Cu Chulainn", "Scathach", "Neko Shogun", "Seiryu", "Suzaku", "Byakko", "Genbu", "Kohryu",
-    "Yurlungur", "Quetzalcoatl", "Raja Naga", "Setanta", "Hecatoncheires", "Alilat", "Moloch",
-    "Baal", "Pazuzu", "Lachesis", "Clotho", "Atropos", "Kumbhanda", "Ame-no-Uzume", "Kikuri",
-    "Mothman", "Ose", "Kushi Mitama", "Nigi Mitama", "Ara Mitama", "Saki Mitama", "Forneus",
+    # P5X Normal Personas (the ones Wonder uses), from the Samurai Gamers compendium
+    "Agathion", "Andras", "Bicorn", "Hua Po", "Jack-o'-Lantern", "Kelpie", "Koropokkuru", "Mandrake",
+    "Mokoi", "Pixie", "Saki Mitama", "Slime", "Apsaras", "High Pixie", "Inugami", "Ippon-Datara",
+    "Kodama", "Koppa Tengu", "Kushi Mitama", "Makami", "Nekomata", "Nigi Mitama", "Onmoraki",
+    "Orobas", "Shiisaa", "Sudama", "Suzaku", "Black Ooze", "Clotho", "Flauros", "Isis", "Fuu-Ki",
+    "Naga", "Rakshasa", "Sandman", "Sui-Ki", "Ara Mitama", "Decarabia", "Jatayu", "Kaiwan",
+    "Mithras", "Mitra", "Mothman", "Thoth", "Kikuri-Hime", "Zouchouten", "Girimekhala",
+    "Hecatoncheires", "Power", "Rangda", "Red Rider", "Scathach", "Valkyrie", "Yurlungur", "Barong",
+    "Garuda", "Raja Naga", "Surt", "Yatagarasu", "Quetzalcoatl", "Berith", "Incubus", "Obariyon",
+    "Silky", "Succubus", "Angel", "Jack Frost", "Matador", "Nue", "Oni", "Yaksini", "Anzu",
+    "Jikokuten", "Kin-Ki", "Orthrus", "Phoenix", "Arahabaki", "Atropos", "Lachesis", "Belphegor",
+    "Hariti", "Lilim", "Bugbear", "Dakini", "Horus", "Koumokuten", "Kumbhanda", "Kushinada",
+    "Ose", "Pazuzu", "Queen Mab", "Black Rider", "Cerberus", "Ganesha", "Moloch", "Pale Rider",
+    "Parvati", "Skadi", "Dionysus", "Nebiros", "Oberon", "Seiryu", "Genbu", "Janosik", "Archangel",
+    "Eligor", "Leanan Sidhe", "Ame-no-Uzume", "Lamia", "Neko Shogun", "Principality", "Setanta",
+    "Shiki-Ouji", "Anubis", "Hell Biker", "Unicorn", "White Rider", "Byakko", "Daisoujou",
+    "Narcissus", "Okuninushi", "Sarasvati", "Baphomet", "Melchizedek", "Norn", "Seth", "Titania",
+    "Belial", "Bishamonten", "Chernobog", "Dominion", "King Frost", "Lakshmi", "Lilith", "Thor",
+    "Yamata-no-Orochi", "Alice", "Kohryu", "Yoshitsune", "Black Frost", "Cu Chulainn", "Gabriel",
+    "Kurama Tengu", "Mada", "Mara", "Michael", "Nidhoggr", "Sandalphon", "Vishnu", "Yatsufusa",
+    # Newer than that list, or seen in rotations
+    "Nian",
 ]
-PERSONA_ALIASES = {"DIO": "Dionysus", "DION": "Dionysus", "JIKO": "Jikokuten", "KOUMO": "Koumokuten",
-                   "ZOUCHO": "Zouchouten", "BISHA": "Bishamonten", "YOSHI": "Yoshitsune",
-                   "JACKFROST": "Jack Frost", "PALE": "Pale Rider", "LEANAN": "Leanan Sidhe"}
+# Other names for the same personas, and short forms people write
+PERSONA_ALIASES = {
+    "DIO": "Dionysus", "DION": "Dionysus", "JIKO": "Jikokuten", "JIKOUTEN": "Jikokuten",
+    "KOUMO": "Koumokuten", "ZOUCHO": "Zouchouten", "BISHA": "Bishamonten", "YOSHI": "Yoshitsune",
+    "JANO": "Janosik", "JACKFROST": "Jack Frost", "PALE": "Pale Rider", "LEANAN": "Leanan Sidhe",
+    "PYROJACK": "Jack-o'-Lantern", "JACKOLANTERN": "Jack-o'-Lantern", "ZHUQUE": "Suzaku",
+    "QINGLONG": "Seiryu", "XUANWU": "Genbu", "BAIHU": "Byakko", "HUANGLONG": "Kohryu",
+    "FENGHUANG": "Phoenix", "HOUOU": "Phoenix", "KUSIMITAMA": "Kushi Mitama", "QUEENMEBD": "Queen Mab",
+    "YAKSHINI": "Yaksini", "NAGARAJA": "Raja Naga", "BUGS": "Bugbear", "KUSHINADAHIME": "Kushinada",
+    "CHERNO": "Chernobog", "SANDAL": "Sandalphon", "MELCHI": "Melchizedek", "QUETZ": "Quetzalcoatl",
+    "HECA": "Hecatoncheires", "SARAS": "Sarasvati", "YAMATA": "Yamata-no-Orochi", "OROCHI": "Yamata-no-Orochi",
+}
+# The other characters' codenames, so they're never taken for a persona
+KNOWN_CHARS = {"WONDER", "MIKU", "JOKER", "SKULL", "MONA", "PANTHER", "FOX", "QUEEN", "ORACLE", "NOIR",
+               "CROW", "VIOLET", "MARIAN", "KEY", "CHORD", "MESSA", "MOKO", "RIN", "PHOEBE", "CATTLE",
+               "PUPPET", "BERRY", "KOTONE", "TWINS"}
+# Capitalised words at the start of an action that are not a persona (for unknown-persona guessing)
+NOT_PERSONA = {"DOUBLE", "TRIPLE", "THEN", "AND", "OR", "ALL", "BOTH", "AUTO", "SKIP", "WAIT", "SWAP",
+               "SWITCH", "HEAL", "ITEM", "ITEMS", "USE", "HP", "SP", "BOSS", "ADD", "ADDS", "NOTE", "IF",
+               "ALT", "EXTRA", "AGAIN", "SELF", "SICK", "DOWN", "BREAK", "TURN", "ACTION", "ONE", "TWO",
+               "NO", "DONT", "DO", "MOVE", "ARCANA", "LINK", "RESO", "RESOUP", "ATTACK", "ATK", "GUARD"}
+ITEM_PREFIXES = ("RECOV", "TAKEMEDIC", "MEDIC", "REVIV", "SOMA", "BEAD", "SNUFF", "CHEWING", "BALM",
+                 "LIFESTONE", "AMRITA", "VANISH", "GOHO", "TAKE")
 
 
 def _pkey(s):
-    return re.sub(r"[^A-Z0-9]", "", str(s).upper())
+    import unicodedata
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()   # Jánošík -> Janosik
+    return re.sub(r"[^A-Z0-9]", "", s.upper())
 
 
 def split_persona(words, declared=()):
@@ -443,12 +468,14 @@ def split_persona(words, declared=()):
     for p in declared:
         if w0 and len(w0) >= 3 and _pkey(p).startswith(w0) and len(p.split()) == 1:
             return p, 1
-    for n in (3, 2):                                   # "Jack Frost", "Yamata no Orochi"
+    for n in (3, 2):                                   # "Jack Frost", "Yamata no Orochi", "Pyro Jack"
         if len(words) >= n:
             k = _pkey("".join(words[:n]))
             for p in list(declared) + WONDER_PERSONAS:
                 if _pkey(p) == k:
                     return p, n
+            if k in PERSONA_ALIASES:
+                return PERSONA_ALIASES[k], n
     if w0 in PERSONA_ALIASES:
         return PERSONA_ALIASES[w0], 1
     for p in WONDER_PERSONAS:
@@ -538,7 +565,7 @@ def parse_compact_actions(text, chars, personas):
     for part in split_top(text, ","):
         group_char, group_persona = "", ""
         for i, sub in enumerate(split_top(part, "+")):
-            act = _compact_one(sub, chars, personas)
+            act = _compact_one(sub, chars, personas, allow_guess=(i == 0))
             if act is None:
                 continue
             if not act["char"] and act["kind"] == "action":
@@ -558,7 +585,24 @@ def parse_compact_actions(text, chars, personas):
     return actions
 
 
-def _compact_one(t, chars, personas):
+CHAR_BTNS = {"S1", "S2", "S3", "AST", "GFB", "BUTTON"}   # moves only the other characters have
+
+
+def _looks_like_new_persona(words):
+    """'Nian Sig', 'Nian HL': a capitalised name nobody listed, then HL or a move (not S1/S2/S3)."""
+    w0 = words[0]
+    k = _pkey(w0)
+    if not re.fullmatch(r"[A-Z][A-Za-z'\-]{2,}", w0) or k in NOT_PERSONA or k in EVERYONE \
+            or k.startswith(ITEM_PREFIXES) or BTN_TOKEN_RE.match(k):
+        return False
+    nxt = next((x for x in words[1:] if not x.startswith("(")), "")
+    m = BTN_TOKEN_RE.match(re.sub(r"[(),.]", "", nxt).upper()) if nxt else None
+    if m and m.group(1) in CHAR_BTNS | {"GUARD", "GD"}:
+        return False                     # "Double S3" is the previous character's S3
+    return bool(nxt)                     # a lone word is too little to go on
+
+
+def _compact_one(t, chars, personas, allow_guess=False):
     t = t.strip()
     if not t:
         return None
@@ -570,7 +614,11 @@ def _compact_one(t, chars, personas):
     words = t.split()
     char, persona, song = "", "", ""
     w0 = re.sub(r"[^\w]", "", words[0]).upper()
-    if w0 in EVERYONE:
+    two = split_persona(words[:3], personas) if len(words) >= 2 else ("", 0)
+    if two[1] >= 2:                                  # "Queen Mab Sig" before the character Queen
+        char, persona = "WONDER", two[0]
+        words = [words[0]] + words[two[1]:]
+    elif w0 in EVERYONE:
         char = "EVERYONE"
     elif w0 in chars:
         char = w0
@@ -583,6 +631,8 @@ def _compact_one(t, chars, personas):
         if persona:
             char = "WONDER"
             words = [words[0]] + words[used:]     # drop the rest of a multi-word persona name
+        elif allow_guess and _looks_like_new_persona(words):
+            char, persona = "WONDER", words[0]    # a persona this app doesn't know yet
     rest = words[1:] if char else words
     if song or (char == "TWINS" and words[0].upper() in TWINS_ELEMENTS):
         rest = [words[0]] + rest       # keep the song / element word
@@ -635,8 +685,10 @@ def _guess_chars(raw):
         for part in split_top(cm.group("rest"), ","):
             for sub in split_top(part, "+"):
                 w = sub.split()
-                if len(w) >= 2 and re.fullmatch(r"[A-Za-z][A-Za-z.']+", w[0]) \
-                        and BTN_TOKEN_RE.match(re.sub(r"[(),.]", "", w[1]).upper()):
+                m = BTN_TOKEN_RE.match(re.sub(r"[(),.]", "", w[1]).upper()) if len(w) >= 2 else None
+                # S1/S2/S3/Guard... mark a character; an HL alone could be Wonder's persona
+                if m and m.group(1) != "HL" and re.fullmatch(r"[A-Za-z][A-Za-z.']+", w[0]) \
+                        and not split_persona([w[0]])[0]:
                     k = w[0].upper()
                     if k not in MIKU_SONGS and k not in NOT_CHARS:
                         counts[k] = counts.get(k, 0) + 1
@@ -659,7 +711,7 @@ def parse_text(raw):
         pnames = [p["name"].upper() for p in personas] + [_pkey(p) for p in WONDER_PERSONAS] \
             + list(PERSONA_ALIASES)
         guesses = {g for g in guessed if not any(len(g) >= 3 and pn.startswith(g) for pn in pnames)}
-        return ({u["name"].upper() for u in units} | order_chars | guesses | {"WONDER", "MIKU"}) - NOT_CHARS
+        return ({u["name"].upper() for u in units} | order_chars | guesses | KNOWN_CHARS) - NOT_CHARS
 
     def unit_named(name):
         u = next((x for x in units if x["name"].upper() == name.upper()), None)
