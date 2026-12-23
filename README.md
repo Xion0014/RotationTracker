@@ -121,7 +121,7 @@ B1 (82) Miku S3, Twins S2, Dio Cohesion, Kotone GFBx2, Dio HL, S2, S2
 - `Name - Card1/Card2` lines and `Wonder Personas:` fill the Team window.
 - `T1` is a turn, `B1` is a break turn, `(6)` is the action count, and `T7-8-9` makes three turns.
 - Commas separate actions; `+` splits a combo into steps.
-- Persona names (or short forms like `Dio`) count as Wonder.
+- Persona names count as Wonder, so you don't need to write `Wonder` every time: `Janosik Taru` shows as **WONDER [Janosik] Taru**, with the persona in its own colored tag. This works for personas listed in the rotation (including short forms like `Dio` for `Dion`) and for Wonder's common personas even when the rotation doesn't list them (`Jiko` → Jikokuten, `Jack Frost Bufula`, and so on).
 - A bare skill like `S2` goes to the last character who acted (skipping Wonder's HL).
 - Miku's songs count as Miku: `Heaven 2` is her S2 with Heaven, `Fire S1` her S1 with Play-With-Fire.
 - `F/I HL` and `P/N HL` count as Twins.

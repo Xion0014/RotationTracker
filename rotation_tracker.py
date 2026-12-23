@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -97,6 +97,8 @@ FG = "#e8eaed"
 MUTED = "#9aa0aa"
 ACCENT = "#e5484d"
 NOTE_FG = "#f5c86b"
+PERSONA_BG = "#2a1f33"     # Wonder's persona tag
+PERSONA_FG = "#f0abfc"
 
 BTN_COLORS = {
     "S1": "#3b82f6",
@@ -151,11 +153,11 @@ def parse_source(raw, json_expected=False):
     raw = raw.lstrip("\ufeff")
     if is_json_source(raw):
         try:
-            return parse_json(json.loads(raw))
+            return tag_personas(parse_json(json.loads(raw)))
         except json.JSONDecodeError as e:
             if json_expected:
                 raise ValueError(f"This JSON has a formatting error:\n{e}")
-    return parse_text(raw)
+    return tag_personas(parse_text(raw))
 
 
 def load_rotation(path):
@@ -245,11 +247,7 @@ def norm_action(a):
         btn = "HL"
 
     bits = []
-    if persona and skill:
-        bits.append(f"{persona} \u2192 {skill}")
-    elif persona:
-        bits.append(persona)
-    elif skill:
+    if skill:
         bits.append(skill)
     if song:
         bits.append("\u266a " + song)
@@ -257,12 +255,15 @@ def norm_action(a):
         bits.append(text)
     detail = "   ".join(bits)
 
+    if persona and not char:
+        char = "WONDER"
     if not char and not btn:
         if not detail:
             return None
         return {"char": "", "btn": "", "detail": detail, "alt": alt, "kind": "note"}
 
-    return {"char": char, "btn": btn, "detail": detail, "alt": alt, "kind": "action"}
+    return {"char": char, "btn": btn, "detail": detail, "alt": alt, "kind": "action",
+            "persona": persona}
 
 
 def parse_json(data):
@@ -401,6 +402,80 @@ MIKU_SONGS = {"HEAVEN": "Heaven", "SPRING": "Spring Storm", "FIRE": "Play-With-F
               "PLAYWITHFIRE": "Play-With-Fire"}
 # Twins' highlight elements: "F/I HL" / "P/N HL" -> TWINS
 TWINS_ELEMENTS = {"F/I", "P/N", "FIRE/ICE", "PSY/NUKE"}
+# Wonder's personas, so "Janosik Taru" is read as Wonder even if the rotation never lists them.
+# Personas a rotation lists itself are matched first.
+WONDER_PERSONAS = [
+    "Arsene", "Pixie", "High Pixie", "Jack Frost", "Black Frost", "King Frost", "Jack-o'-Lantern",
+    "Mandrake", "Agathion", "Silky", "Kelpie", "Kodama", "Mokoi", "Hua Po", "Orobas", "Berith",
+    "Leanan Sidhe", "Andras", "Apsaras", "Koropokkuru", "Inugami", "Nekomata", "Lilim", "Lilith",
+    "Jikokuten", "Koumokuten", "Zouchouten", "Bishamonten", "Thoth", "Janosik", "Vasuki",
+    "Dionysus", "Anubis", "Yoshitsune", "Alice", "Cybele", "Messiah", "Lucifer", "Satanael",
+    "Thor", "Odin", "Loki", "Surt", "Mot", "Seth", "Shiva", "Ganesha", "Sarasvati", "Lakshmi",
+    "Parvati", "Vishnu", "Unicorn", "Pale Rider", "White Rider", "Matador", "Daisoujou",
+    "Hell Biker", "Trumpeter", "Kaiwan", "Narcissus", "Kushinada", "Okuninushi", "Arahabaki",
+    "Kikuri-Hime", "Yamata-no-Orochi", "Chernobog", "Nebiros", "Siegfried", "Attis", "Michael",
+    "Gabriel", "Uriel", "Raphael", "Metatron", "Sandalphon", "Abaddon", "Mada", "Mithras", "Isis",
+    "Horus", "Norn", "Valkyrie", "Lamia", "Rangda", "Barong", "Garuda", "Hanuman", "Kali", "Mara",
+    "Mother Harlot", "Ishtar", "Succubus", "Incubus", "Hariti", "Kurama Tengu", "Bicorn", "Eligor",
+    "Decarabia", "Belphegor", "Beelzebub", "Asura", "Yatagarasu", "Sraosha", "Melchizedek",
+    "Queen Mab", "Titania", "Oberon", "Take-Minakata", "Futsunushi", "Kin-Ki", "Sui-Ki", "Fuu-Ki",
+    "Ongyo-Ki", "Shiki-Ouji", "Koppa Tengu", "Onmoraki", "Obariyon", "Sudama", "Makami",
+    "Cu Chulainn", "Scathach", "Neko Shogun", "Seiryu", "Suzaku", "Byakko", "Genbu", "Kohryu",
+    "Yurlungur", "Quetzalcoatl", "Raja Naga", "Setanta", "Hecatoncheires", "Alilat", "Moloch",
+    "Baal", "Pazuzu", "Lachesis", "Clotho", "Atropos", "Kumbhanda", "Ame-no-Uzume", "Kikuri",
+    "Mothman", "Ose", "Kushi Mitama", "Nigi Mitama", "Ara Mitama", "Saki Mitama", "Forneus",
+]
+PERSONA_ALIASES = {"DIO": "Dionysus", "DION": "Dionysus", "JIKO": "Jikokuten", "KOUMO": "Koumokuten",
+                   "ZOUCHO": "Zouchouten", "BISHA": "Bishamonten", "YOSHI": "Yoshitsune",
+                   "JACKFROST": "Jack Frost", "PALE": "Pale Rider", "LEANAN": "Leanan Sidhe"}
+
+
+def _pkey(s):
+    return re.sub(r"[^A-Z0-9]", "", str(s).upper())
+
+
+def split_persona(words, declared=()):
+    """If words start with one of Wonder's personas, return (name, number of words it used)."""
+    if not words:
+        return "", 0
+    # Personas the rotation lists: exact or a short form ("Dio" for "Dion"), at least 3 letters
+    w0 = _pkey(words[0])
+    for p in declared:
+        if w0 and len(w0) >= 3 and _pkey(p).startswith(w0) and len(p.split()) == 1:
+            return p, 1
+    for n in (3, 2):                                   # "Jack Frost", "Yamata no Orochi"
+        if len(words) >= n:
+            k = _pkey("".join(words[:n]))
+            for p in list(declared) + WONDER_PERSONAS:
+                if _pkey(p) == k:
+                    return p, n
+    if w0 in PERSONA_ALIASES:
+        return PERSONA_ALIASES[w0], 1
+    for p in WONDER_PERSONAS:
+        pk = _pkey(p)
+        # exact, or a short form of 4+ letters ("Jiko", "Dion"); multi-word names need the full name
+        if pk == w0 or (len(w0) >= 4 and " " not in p and pk.startswith(w0)):
+            return p, 1
+    return "", 0
+
+
+def tag_personas(rot):
+    """Give Wonder's actions their persona, from 'Janosik Taru', 'Vasuki - Mediarama' and so on."""
+    declared = [p["name"] for p in rot.get("personas") or []]
+    for t in rot["turns"]:
+        for a in t["actions"]:
+            if a.get("persona") or a["kind"] == "toggle" or a["char"].upper() not in ("", "WONDER"):
+                continue
+            words = a["detail"].replace("\u2192", " ").split()
+            name, used = split_persona(words, declared)
+            if not name:
+                continue
+            rest = " ".join(words[used:])
+            rest = re.sub(r"^\s*[-:]\s*", "", rest)        # "Vasuki - Mediarama"
+            a.update(char="WONDER", persona=name, detail=rest, kind="action")
+    return rot
+
+
 # Words that never start a character name when guessing characters from the turn lines
 NOT_CHARS = {"HP", "GUARD", "GD", "OR", "AND", "THEN", "SKIP", "AUTO"}
 
@@ -461,7 +536,7 @@ def parse_compact_actions(text, chars, personas):
     actions = []
     prev = ""
     for part in split_top(text, ","):
-        group_char = ""
+        group_char, group_persona = "", ""
         for i, sub in enumerate(split_top(part, "+")):
             act = _compact_one(sub, chars, personas)
             if act is None:
@@ -469,10 +544,13 @@ def parse_compact_actions(text, chars, personas):
             if not act["char"] and act["kind"] == "action":
                 if i > 0 and group_char:              # "Twins Button + Guard" -> Twins guards
                     act["char"] = group_char
+                    if group_persona and not act.get("persona"):   # "Vasuki Sig + HL"
+                        act["persona"] = group_persona
                 elif act["btn"] in SKILL_BTNS and prev:   # "Dio HL, S2, S2" -> Dio's S2
                     act["char"] = prev
             if act["char"]:
                 group_char = act["char"]
+                group_persona = act.get("persona", "")
                 # Wonder's HL is an interrupt: a bare "S2" after "Dio HL" belongs to whoever acted before
                 if not (act["char"] == "WONDER" and act["btn"] == "HL") or not prev:
                     prev = act["char"]
@@ -501,10 +579,10 @@ def _compact_one(t, chars, personas):
     elif words[0].upper() in TWINS_ELEMENTS:
         char = "TWINS"
     else:
-        for p in personas:
-            if len(w0) >= 3 and p.upper().startswith(w0):
-                char, persona = "WONDER", p
-                break
+        persona, used = split_persona(words, personas)
+        if persona:
+            char = "WONDER"
+            words = [words[0]] + words[used:]     # drop the rest of a multi-word persona name
     rest = words[1:] if char else words
     if song or (char == "TWINS" and words[0].upper() in TWINS_ELEMENTS):
         rest = [words[0]] + rest       # keep the song / element word
@@ -538,10 +616,8 @@ def _compact_one(t, chars, personas):
     detail = re.sub(r"^\s*-\s+", "", detail)                     # "S3 - (4)" -> "(4)"
     if song:
         detail = ("♪ " + song + ("   " + detail if detail else "")).strip()
-    if persona:
-        detail = f"{persona} → {detail}" if detail and not btn else \
-                 (f"{persona}  {detail}".strip())
-    return {"char": char, "btn": btn, "detail": detail, "alt": False, "kind": "action"}
+    return {"char": char, "btn": btn, "detail": detail, "alt": False, "kind": "action",
+            "persona": persona}
 
 
 NOTE_RE = re.compile(r"^\s*(?:note\s*[:=]|>)\s*(.*)$", re.I)
@@ -580,9 +656,10 @@ def parse_text(raw):
     guessed = _guess_chars(raw)
 
     def known_chars():
-        pnames = [p["name"].upper() for p in personas]
+        pnames = [p["name"].upper() for p in personas] + [_pkey(p) for p in WONDER_PERSONAS] \
+            + list(PERSONA_ALIASES)
         guesses = {g for g in guessed if not any(len(g) >= 3 and pn.startswith(g) for pn in pnames)}
-        return ({u["name"].upper() for u in units} | order_chars | guesses | {"WONDER"}) - NOT_CHARS
+        return ({u["name"].upper() for u in units} | order_chars | guesses | {"WONDER", "MIKU"}) - NOT_CHARS
 
     def unit_named(name):
         u = next((x for x in units if x["name"].upper() == name.upper()), None)
@@ -1778,12 +1855,20 @@ class App(tk.Tk):
                          fg=self.char_colors.get(a["char"].upper(), FG),
                          font=self.f(14, "bold"), width=9, anchor="w").pack(side="left", padx=(4, 6))
 
+            persona_w = 0
+            if a.get("persona"):
+                # Wonder's persona: its own outlined tag so it stands apart from the move
+                tk.Label(card, text=a["persona"], bg=PERSONA_BG, fg=PERSONA_FG, font=self.f(12, "bold"),
+                         padx=8, pady=1, highlightthickness=1, highlightbackground=PERSONA_FG,
+                         highlightcolor=PERSONA_FG).pack(side="left", padx=(0, 10))
+                persona_w = 120
+
             if a["btn"]:
                 color = BTN_COLORS.get(a["btn"].upper(), DEFAULT_BTN_COLOR)
                 tk.Label(card, text=self.btn_label(a["char"], a["btn"]), bg=color, fg="white", font=self.f(13, "bold"),
                          padx=10, pady=2).pack(side="left", padx=(0, 10))
 
-            extra = 260
+            extra = 260 + persona_w
             detail = a["detail"]
             if a["alt"]:
                 tk.Label(card, text="ALT", bg="#4c3a66", fg="#e9d5ff", font=self.f(9, "bold"),
