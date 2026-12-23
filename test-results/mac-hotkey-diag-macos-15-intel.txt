@@ -1,0 +1,9 @@
+method 1 app target: install=0 register=0
+method 2 dispatcher target: install=0 register=0
+method 3 event tap: created = True
+in front: "LSDisplayName"="TextEdit"
+pressed Ctrl+Option+Right (method 1) -> got: nothing
+pressed Ctrl+Option+Up (method 2) -> got: nothing
+pressed Ctrl+Option+Down (method 3) -> got: ['3 event tap']
+in front at the end: "LSDisplayName"="TextEdit"
+WORKING METHODS: ['3 event tap']
