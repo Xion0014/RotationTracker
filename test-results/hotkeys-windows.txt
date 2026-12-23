@@ -8,3 +8,4 @@ pressed Ctrl+Alt+Right -> turn index 2
 pressed Ctrl+Alt+Left -> turn index 3
 app in front at the end: Untitled - Notepad
 RESULT: PASS (turn index 2, expected 2)
+FINAL: PASS
