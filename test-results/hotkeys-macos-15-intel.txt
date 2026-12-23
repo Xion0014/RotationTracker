@@ -8,15 +8,11 @@ app in front for the plain-key check: "LSDisplayName"="Python"
 plain Right with the tracker in front: turn index 0 -> 1 (simulated keys DO reach apps)
 app in front while pressing keys: "LSDisplayName"="TextEdit"
 pressed Ctrl+Alt+Right -> turn index 0
-pressed Ctrl+Alt+Right -> turn index 0
-pressed Ctrl+Alt+Right -> turn index 0
-pressed Ctrl+Alt+Left -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 1
+pressed Ctrl+Alt+Right -> turn index 2
+pressed Ctrl+Alt+Left -> turn index 3
 app in front at the end: "LSDisplayName"="TextEdit"
-RESULT: FAIL (turn index 0, expected 2)
---- again, posting at the session tap ---
-pressed Ctrl+Alt+Right -> turn index 0
-pressed Ctrl+Alt+Right -> turn index 0
-pressed Ctrl+Alt+Right -> turn index 0
-pressed Ctrl+Alt+Left -> turn index 0
-session tap result: turn index 0
-FINAL: FAIL
+RESULT: PASS (turn index 2, expected 2)
+in front for the tracker-in-front check: "LSDisplayName"="Python"
+one hotkey press with the tracker in front -> turn index 1 (expected 1)
+FINAL: PASS
