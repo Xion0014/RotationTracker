@@ -70,7 +70,14 @@ else:
     cg.CGEventSetFlags.argtypes = [ctypes.c_void_p, ctypes.c_uint64]
     cg.CGEventPost.argtypes = [ctypes.c_uint32, ctypes.c_void_p]
     cg.CFRelease.argtypes = [ctypes.c_void_p]
-    subprocess.run(["open", "-a", "TextEdit"])
+    for fn in ("CGPreflightPostEventAccess", "AXIsProcessTrusted", "CGPreflightListenEventAccess"):
+        try:
+            f = getattr(cg, fn)
+            f.restype = ctypes.c_bool
+            log(f"{fn}:", f())
+        except AttributeError:
+            log(f"{fn}: not available")
+    TAP = [0]
 
     def front():
         asn = subprocess.run(["lsappinfo", "front"], capture_output=True, text=True).stdout.strip()
@@ -86,10 +93,45 @@ else:
         for down in (True, False):
             ev = cg.CGEventCreateKeyboardEvent(None, code, down)
             cg.CGEventSetFlags(ev, f)
-            cg.CGEventPost(0, ev)
+            cg.CGEventPost(TAP[0], ev)
             cg.CFRelease(ev)
 
 steps = [("Ctrl", "Alt", "Right")] * 3 + [("Ctrl", "Alt", "Left")]
+
+
+def mac_checks(then):
+    """Does macOS deliver simulated keys at all? Press a plain Right with the tracker in front."""
+    app.lift()
+    app.attributes("-topmost", True)
+    app.focus_force()
+    subprocess.run(["osascript", "-e", f'tell application "System Events" to set frontmost of '
+                    f'(first process whose unix id is {os.getpid()}) to true'], capture_output=True)
+
+    def go():
+        log("app in front for the plain-key check:", front())
+        before = app.idx
+        press([], "Right")
+        app.after(800, lambda: after(before))
+
+    def after(before):
+        log(f"plain Right with the tracker in front: turn index {before} -> {app.idx}",
+            "(simulated keys DO reach apps)" if app.idx != before else "(simulated keys are NOT delivered)")
+        app.attributes("-topmost", False)
+        app.go(0)
+        subprocess.run(["open", "-a", "TextEdit"])
+        app.after(4000, then)
+
+    app.after(1500, go)
+
+
+def mac_second_pass():
+    """Same hotkeys again, posted at the session level instead of the hardware level."""
+    TAP[0] = 1
+    app.go(0)
+    log("--- again, posting at the session tap ---")
+    for i, st in enumerate(steps):
+        app.after(700 * i, lambda st=st: (press(list(st[:-1]), st[-1]), log(f"pressed {'+'.join(st)} -> turn index {app.idx}")))
+    app.after(700 * len(steps) + 800, lambda: log("session tap result: turn index", app.idx))
 
 
 def run(i=0):
@@ -104,6 +146,15 @@ def run(i=0):
     log("app in front at the end:", front())
     ok = app.idx == 2
     log("RESULT:", "PASS" if ok else "FAIL", f"(turn index {app.idx}, expected 2)")
+    if PLAT == "mac" and not ok and TAP[0] == 0:
+        mac_second_pass()
+        app.after(700 * len(steps) + 2000, lambda: finish(ok or app.idx == 2))
+        return
+    finish(ok)
+
+
+def finish(ok):
+    log("FINAL:", "PASS" if ok else "FAIL")
     OUT.close()
     app.hotkeys.stop()
     app.destroy()
@@ -117,5 +168,8 @@ def give_up():
 
 
 app.after(90000, give_up)
-app.after(5000, run)          # give the other app time to open and take focus
+if PLAT == "mac":
+    mac_checks(run)
+else:
+    app.after(5000, run)      # give the other app time to open and take focus
 app.mainloop()
