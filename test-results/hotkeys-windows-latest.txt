@@ -1,0 +1,11 @@
+backend: _WindowsHotkeys | unavailable: -
+register errors: none
+start turn index: 0
+app in front while pressing keys: Untitled - Notepad
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 1
+pressed Ctrl+Alt+Right -> turn index 2
+pressed Ctrl+Alt+Left -> turn index 3
+app in front at the end: Untitled - Notepad
+RESULT: PASS (turn index 2, expected 2)
+FINAL: PASS
