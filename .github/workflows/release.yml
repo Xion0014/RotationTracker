@@ -6,7 +6,7 @@ name: Build and release
 on:
   push:
     branches: [main, "build-*"]
-    paths: [rotation_tracker.py, .github/workflows/release.yml]
+    paths: [rotation_tracker.py, .github/workflows/release.yml, "tests/**"]
   workflow_dispatch:
 
 permissions:
@@ -126,6 +126,38 @@ jobs:
         with:
           name: mac
           path: RotationTracker-mac.zip
+
+  # Test branches only: check global hotkeys on real Windows and Mac machines
+  hotkey-test:
+    needs: check
+    if: github.ref != 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Press hotkeys while another app is in front
+        run: timeout 120 python tests/hotkey_ci_test.py || echo "TEST_FAILED=1" >> "$GITHUB_ENV"
+      - name: Save test results to the test branch
+        if: always()
+        run: |
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git add -f test-results
+          git commit -m "Hotkey test results (${{ matrix.os }})" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
+            sleep 5
+          done
+      - name: Fail if the hotkeys didn't work
+        run: test -z "$TEST_FAILED"
 
   # Publish as soon as the Windows build is ready; GitHub's Mac machines are sometimes
   # busy for a long time, so the Mac version is attached when its build finishes.

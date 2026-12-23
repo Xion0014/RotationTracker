@@ -1132,6 +1132,257 @@ def cleanup_old_version():
         pass
 
 
+# ----------------------------------------------------------------------------
+# Global hotkeys: flip turns while another window (the game) is active.
+# A hotkey is stored as text like "Ctrl+Alt+Right" (Alt is Option on a Mac).
+# ----------------------------------------------------------------------------
+HOTKEY_ACTIONS = (("next", "Next turn"), ("prev", "Previous turn"), ("restart", "Restart (first turn)"))
+HOTKEY_DEFAULTS = {"enabled": False, "next": "Ctrl+Alt+Right", "prev": "Ctrl+Alt+Left", "restart": ""}
+MOD_ORDER = ("Ctrl", "Alt", "Shift", "Cmd")
+
+# key name -> (Windows virtual-key code, Mac virtual keycode)
+HOTKEY_KEYS = {}
+for _i, _c in enumerate("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):
+    HOTKEY_KEYS[_c] = (0x41 + _i, None)
+for _c, _mac in zip("ASDFHGZXCVBQWERYTOUIPLJKNM",
+                    (0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0B, 0x0C, 0x0D, 0x0E,
+                     0x0F, 0x10, 0x11, 0x1F, 0x20, 0x22, 0x23, 0x25, 0x26, 0x28, 0x2D, 0x2E)):
+    HOTKEY_KEYS[_c] = (HOTKEY_KEYS[_c][0], _mac)
+for _d, _mac in zip("0123456789", (0x1D, 0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19)):
+    HOTKEY_KEYS[_d] = (0x30 + int(_d), _mac)
+_MAC_F = {1: 0x7A, 2: 0x78, 3: 0x63, 4: 0x76, 5: 0x60, 6: 0x61, 7: 0x62, 8: 0x64, 9: 0x65, 10: 0x6D,
+          11: 0x67, 12: 0x6F, 13: 0x69, 14: 0x6B, 15: 0x71, 16: 0x6A, 17: 0x40, 18: 0x4F, 19: 0x50, 20: 0x5A}
+for _n in range(1, 25):
+    HOTKEY_KEYS[f"F{_n}"] = (0x6F + _n, _MAC_F.get(_n))
+HOTKEY_KEYS.update({
+    "Left": (0x25, 0x7B), "Up": (0x26, 0x7E), "Right": (0x27, 0x7C), "Down": (0x28, 0x7D),
+    "PageUp": (0x21, 0x74), "PageDown": (0x22, 0x79), "Home": (0x24, 0x73), "End": (0x23, 0x77),
+    "Insert": (0x2D, 0x72), "Delete": (0x2E, 0x75), "Space": (0x20, 0x31), "Pause": (0x13, None),
+    "NumPlus": (0x6B, 0x45), "NumMinus": (0x6D, 0x4E), "NumMultiply": (0x6A, 0x43), "NumDivide": (0x6F, 0x4B),
+})
+for _i, _mac in enumerate((0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5B, 0x5C)):
+    HOTKEY_KEYS[f"Num{_i}"] = (0x60 + _i, _mac)
+_KEY_PRETTY = {"Left": "\u2190", "Right": "\u2192", "Up": "\u2191", "Down": "\u2193", "PageUp": "Page Up",
+               "PageDown": "Page Down", "NumPlus": "Num +", "NumMinus": "Num \u2212", "NumMultiply": "Num *",
+               "NumDivide": "Num /"}
+# Tk key names -> our key names
+_TK_KEYS = {"Prior": "PageUp", "Next": "PageDown", "space": "Space", "KP_Add": "NumPlus",
+            "KP_Subtract": "NumMinus", "KP_Multiply": "NumMultiply", "KP_Divide": "NumDivide"}
+_TK_MODS = {"Control_L": "Ctrl", "Control_R": "Ctrl", "Alt_L": "Alt", "Alt_R": "Alt", "Option_L": "Alt",
+            "Option_R": "Alt", "Shift_L": "Shift", "Shift_R": "Shift", "Meta_L": "Cmd", "Meta_R": "Cmd",
+            "Command_L": "Cmd", "Command_R": "Cmd", "Super_L": "Win", "Super_R": "Win", "Win_L": "Win",
+            "Win_R": "Win", "ISO_Level3_Shift": "Alt"}
+
+
+def parse_hotkey(text):
+    """'Ctrl+Alt+Right' -> ({'Ctrl','Alt'}, 'Right'), or (set(), '') if empty/invalid."""
+    parts = [p.strip() for p in str(text or "").split("+") if p.strip()]
+    if not parts:
+        return set(), ""
+    mods = {p for p in parts[:-1] if p in MOD_ORDER}
+    key = parts[-1]
+    return (mods, key) if key in HOTKEY_KEYS else (set(), "")
+
+
+def format_hotkey(mods, key):
+    return "+".join([m for m in MOD_ORDER if m in mods] + [key]) if key else ""
+
+
+def pretty_hotkey(text):
+    mods, key = parse_hotkey(text)
+    if not key:
+        return "Not set"
+    names = {"Ctrl": "Control", "Alt": "Option", "Cmd": "\u2318"} if IS_MAC else {}
+    return " + ".join([names.get(m, m) for m in MOD_ORDER if m in mods] + [_KEY_PRETTY.get(key, key)])
+
+
+def hotkey_from_tk(keysym, keycode, mods):
+    """Turn a key pressed in the app into a hotkey name, or (None, reason)."""
+    if sys.platform == "win32" and 0x60 <= keycode <= 0x6F:      # numpad on Windows
+        num = {0x6A: "NumMultiply", 0x6B: "NumPlus", 0x6D: "NumMinus", 0x6F: "NumDivide"}
+        key = num.get(keycode) or (f"Num{keycode - 0x60}" if keycode <= 0x69 else None)
+    elif keysym.startswith("KP_") and keysym[3:].isdigit():
+        key = "Num" + keysym[3:]
+    elif len(keysym) == 1 and keysym.isalnum():
+        key = keysym.upper()
+    else:
+        key = _TK_KEYS.get(keysym, keysym)
+    if key not in HOTKEY_KEYS:
+        return None, "That key can't be used as a hotkey. Try a letter, number, F-key or arrow."
+    if "Win" in mods:
+        return None, "The Windows key is reserved by Windows. Use Ctrl, Alt or Shift."
+    if not (mods - {"Shift"}) and (len(key) == 1 or key in ("Space",)):
+        return None, "Add Ctrl or Alt, so you can still type that key in the game and other apps."
+    return format_hotkey(mods, key), ""
+
+
+class _WindowsHotkeys:
+    """RegisterHotKey on a background thread with its own message loop."""
+    WM_HOTKEY, WM_QUIT = 0x0312, 0x0012
+    MODS = {"Alt": 0x1, "Ctrl": 0x2, "Shift": 0x4}
+    MOD_NOREPEAT = 0x4000
+
+    def __init__(self, fire):
+        import ctypes
+        from ctypes import wintypes
+        self.ctypes, self.wintypes = ctypes, wintypes
+        self.user32 = ctypes.WinDLL("user32", use_last_error=True)
+        self.kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        self.fire = fire
+        self.thread = None
+        self.thread_id = None
+
+    def start(self, keys):
+        """keys: {action: 'Ctrl+Alt+Right'} -> {action: error message} for keys that failed."""
+        self.stop()
+        errors, ready = {}, threading.Event()
+        actions = list(keys)
+
+        def run():
+            ctypes, wintypes, user32 = self.ctypes, self.wintypes, self.user32
+            self.thread_id = self.kernel32.GetCurrentThreadId()
+            ok = []
+            for i, action in enumerate(actions, start=1):
+                mods, key = parse_hotkey(keys[action])
+                flags = sum(self.MODS[m] for m in mods if m in self.MODS) | self.MOD_NOREPEAT
+                if user32.RegisterHotKey(None, i, flags, HOTKEY_KEYS[key][0]):
+                    ok.append(i)
+                else:
+                    err = ctypes.get_last_error()
+                    errors[action] = ("another app is already using this key" if err == 1409
+                                      else f"Windows wouldn't register it (error {err})")
+            ready.set()
+            msg = wintypes.MSG()
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                if msg.message == self.WM_HOTKEY and 1 <= msg.wParam <= len(actions):
+                    self.fire(actions[msg.wParam - 1])
+            for i in ok:
+                user32.UnregisterHotKey(None, i)
+
+        self.thread = threading.Thread(target=run, daemon=True, name="hotkeys")
+        self.thread.start()
+        ready.wait(2)
+        return errors
+
+    def stop(self):
+        if self.thread and self.thread.is_alive() and self.thread_id:
+            self.user32.PostThreadMessageW(self.thread_id, self.WM_QUIT, 0, 0)
+            self.thread.join(1)
+        self.thread = self.thread_id = None
+
+
+class _MacHotkeys:
+    """Carbon RegisterEventHotKey: works without Accessibility permission."""
+    MODS = {"Cmd": 0x100, "Shift": 0x200, "Alt": 0x800, "Ctrl": 0x1000}
+
+    def __init__(self, fire):
+        import ctypes
+        self.ctypes = ctypes
+        self.fire = fire
+        self.carbon = ctypes.CDLL("/System/Library/Frameworks/Carbon.framework/Carbon")
+        c = self.carbon
+        c.GetApplicationEventTarget.restype = ctypes.c_void_p
+
+        class EventHotKeyID(ctypes.Structure):
+            _fields_ = [("signature", ctypes.c_uint32), ("id", ctypes.c_uint32)]
+
+        class EventTypeSpec(ctypes.Structure):
+            _fields_ = [("eventClass", ctypes.c_uint32), ("eventKind", ctypes.c_uint32)]
+
+        self.EventHotKeyID = EventHotKeyID
+        c.RegisterEventHotKey.argtypes = [ctypes.c_uint32, ctypes.c_uint32, EventHotKeyID, ctypes.c_void_p,
+                                          ctypes.c_uint32, ctypes.POINTER(ctypes.c_void_p)]
+        c.RegisterEventHotKey.restype = ctypes.c_int32
+        c.UnregisterEventHotKey.argtypes = [ctypes.c_void_p]
+        c.GetEventParameter.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p,
+                                        ctypes.c_ulong, ctypes.c_void_p, ctypes.c_void_p]
+        c.GetEventParameter.restype = ctypes.c_int32
+        self.HANDLER = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+        c.InstallEventHandler.argtypes = [ctypes.c_void_p, self.HANDLER, ctypes.c_ulong,
+                                          ctypes.POINTER(EventTypeSpec), ctypes.c_void_p,
+                                          ctypes.POINTER(ctypes.c_void_p)]
+        c.InstallEventHandler.restype = ctypes.c_int32
+
+        def fourcc(s):
+            return int.from_bytes(s.encode(), "big")
+
+        self.SIG = fourcc("RTrk")
+        self._param, self._type = fourcc("----"), fourcc("hkid")
+        self._handler = self.HANDLER(self._on_event)        # keep a reference so it isn't freed
+        spec = EventTypeSpec(fourcc("keyb"), 5)               # kEventClassKeyboard, kEventHotKeyPressed
+        ref = ctypes.c_void_p()
+        status = c.InstallEventHandler(c.GetApplicationEventTarget(), self._handler, 1, ctypes.byref(spec),
+                                       None, ctypes.byref(ref))
+        if status != 0:
+            raise OSError(f"couldn't listen for hotkeys (error {status})")
+        self.refs, self.actions = [], []
+
+    def _on_event(self, call_ref, event, user_data):
+        hk = self.EventHotKeyID()
+        if self.carbon.GetEventParameter(event, self._param, self._type, None, self.ctypes.sizeof(hk),
+                                         None, self.ctypes.byref(hk)) == 0 and hk.signature == self.SIG:
+            if 1 <= hk.id <= len(self.actions):
+                self.fire(self.actions[hk.id - 1])
+        return 0
+
+    def start(self, keys):
+        self.stop()
+        errors = {}
+        self.actions = list(keys)
+        for i, action in enumerate(self.actions, start=1):
+            mods, key = parse_hotkey(keys[action])
+            code = HOTKEY_KEYS[key][1]
+            if code is None:
+                errors[action] = "this key isn't available on a Mac"
+                continue
+            flags = sum(self.MODS[m] for m in mods if m in self.MODS)
+            ref = self.ctypes.c_void_p()
+            status = self.carbon.RegisterEventHotKey(code, flags, self.EventHotKeyID(self.SIG, i),
+                                                     self.carbon.GetApplicationEventTarget(), 0,
+                                                     self.ctypes.byref(ref))
+            if status == 0:
+                self.refs.append(ref)
+            else:
+                errors[action] = ("another app is already using this key" if status == -9878
+                                  else f"macOS wouldn't register it (error {status})")
+        return errors
+
+    def stop(self):
+        for ref in self.refs:
+            self.carbon.UnregisterEventHotKey(ref)
+        self.refs = []
+
+
+class GlobalHotkeys:
+    """Hotkeys that work while another app is active. fire(action) may be called from any thread."""
+
+    def __init__(self, fire):
+        self.backend, self.unavailable = None, ""
+        try:
+            if sys.platform == "win32":
+                self.backend = _WindowsHotkeys(fire)
+            elif IS_MAC:
+                self.backend = _MacHotkeys(fire)
+            else:
+                self.unavailable = "Global hotkeys are available on Windows and Mac."
+        except Exception as ex:
+            self.unavailable = f"Global hotkeys couldn't start on this computer ({ex})."
+
+    def apply(self, keys):
+        """keys: {action: hotkey text}. Returns {action: error}."""
+        if not self.backend:
+            return {}
+        keys = {a: k for a, k in keys.items() if parse_hotkey(k)[1]}
+        if not keys:
+            self.backend.stop()
+            return {}
+        return self.backend.start(keys)
+
+    def stop(self):
+        if self.backend:
+            self.backend.stop()
+
+
 class FlatButton(tk.Label):
     """A colored button. macOS ignores colors on regular buttons, so draw our own there."""
 
@@ -1191,12 +1442,16 @@ class App(tk.Tk):
         self.on_top = tk.BooleanVar(value=bool(self.cfg.get("on_top", False)))
         self.attributes("-topmost", self.on_top.get())
 
+        self._hotkey_queue = []
+        self.hotkeys = GlobalHotkeys(self._hotkey_queue.append)   # list.append is thread-safe
         self._style()
         self._build()
         self._bind_keys()
         self.protocol("WM_DELETE_WINDOW", self.on_close)
 
         self.title(f"{APP_NAME} v{APP_VERSION}")
+        self.apply_hotkeys()
+        self._poll_hotkeys()
         target = start_file or self.cfg.get("last_file")
         if target and os.path.exists(target):
             self.open_file(target, resume=True)
@@ -1264,9 +1519,11 @@ class App(tk.Tk):
         self.tracker = tk.Frame(self.nb, bg=BG)
         self.paste_tab = tk.Frame(self.nb, bg=BG)
         self.saved_tab = tk.Frame(self.nb, bg=BG)
+        self.settings_tab = tk.Frame(self.nb, bg=BG)
         self.nb.add(self.tracker, text="  Tracker  ")
         self.nb.add(self.paste_tab, text="  Paste  ")
         self.nb.add(self.saved_tab, text="  Saved  ")
+        self.nb.add(self.settings_tab, text="  Settings  ")
         self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         root = self.tracker
 
@@ -1339,6 +1596,7 @@ class App(tk.Tk):
 
         self._build_paste_tab()
         self._build_saved_tab()
+        self._build_settings_tab()
 
     def _on_tracker(self):
         try:
@@ -1351,7 +1609,7 @@ class App(tk.Tk):
         def handler(e):
             if isinstance(e.widget, (tk.Text, tk.Entry, ttk.Entry, ttk.Treeview)):
                 return None
-            if not self._on_tracker():
+            if not self._on_tracker() or getattr(self, "_capturing", None):
                 return None
             fn()
             return None
@@ -2194,7 +2452,173 @@ class App(tk.Tk):
 
         self._in_background(lambda: install_update(rel, progress), done)
 
+    # ---- Settings tab: global hotkeys ----
+    def _hk_cfg(self):
+        hk = dict(HOTKEY_DEFAULTS)
+        hk.update(self.cfg.get("hotkeys") or {})
+        return hk
+
+    def _build_settings_tab(self):
+        t = self.settings_tab
+        self._capturing = None
+        box = tk.Frame(t, bg=BG)
+        box.pack(fill="both", expand=True, padx=14, pady=12)
+        tk.Label(box, text="Global hotkeys", bg=BG, fg=FG, font=self.f(16, "bold"), anchor="w").pack(fill="x")
+        intro = tk.Label(box, bg=BG, fg=MUTED, font=self.f(10), anchor="w", justify="left",
+                         text="Flip turns from inside the game, without switching windows. These keys work "
+                              "even when Rotation Tracker isn't the active window.")
+        intro.pack(fill="x", pady=(2, 10))
+
+        self.hk_enabled = tk.BooleanVar(value=bool(self._hk_cfg()["enabled"]))
+        tk.Checkbutton(box, text="Use global hotkeys", variable=self.hk_enabled, command=self._hk_toggle,
+                       bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG, activeforeground=FG,
+                       font=self.f(11, "bold"), anchor="w").pack(fill="x")
+
+        rows = tk.Frame(box, bg=BG)
+        rows.pack(fill="x", pady=(8, 4))
+        self.hk_labels, self.hk_change_btns = {}, {}
+        for r_, (action, label) in enumerate(HOTKEY_ACTIONS):
+            tk.Label(rows, text=label, bg=BG, fg=FG, font=self.f(11), anchor="w").grid(
+                row=r_, column=0, sticky="w", pady=4, padx=(2, 12))
+            val = tk.Label(rows, bg=PANEL, fg=FG, font=self.f(11, "bold"), width=18, anchor="w", padx=10,
+                           pady=4)
+            val.grid(row=r_, column=1, sticky="w", pady=4)
+            self.hk_labels[action] = val
+            b = self._btn(rows, "Change…", lambda a=action: self._hk_capture(a))
+            b.grid(row=r_, column=2, padx=(8, 0))
+            self.hk_change_btns[action] = b
+            self._btn(rows, "Clear", lambda a=action: self._hk_set(a, "")).grid(row=r_, column=3, padx=(6, 0))
+
+        self.hk_status = tk.Label(box, bg=BG, fg=MUTED, font=self.f(11, "bold"), anchor="w", justify="left")
+        self.hk_status.pack(fill="x", pady=(8, 0))
+        tips = tk.Label(box, bg=BG, fg=MUTED, font=self.f(10), anchor="w", justify="left",
+                        text="Tips\n"
+                             "• Turn on “On top” on the Tracker tab and play the game in windowed "
+                             "or borderless mode, so you can see the tracker over it.\n"
+                             "• The key you pick goes to the tracker instead of the game, so choose one "
+                             "the game doesn't use.\n"
+                             "• If a key doesn't work, another app may already use it. Pick another one.")
+        tips.pack(fill="x", pady=(14, 0))
+        t.bind("<Configure>", lambda e: [w.configure(wraplength=max(200, e.width - 40))
+                                         for w in (intro, self.hk_status, tips)])
+        self._hk_refresh()
+
+    def _hk_refresh(self, errors=None):
+        hk = self._hk_cfg()
+        for action, _ in HOTKEY_ACTIONS:
+            self.hk_labels[action].configure(text=pretty_hotkey(hk.get(action)),
+                                             fg=FG if parse_hotkey(hk.get(action))[1] else MUTED)
+        if self.hotkeys.unavailable:
+            self.hk_status.configure(fg=NOTE_FG, text="⚠  " + self.hotkeys.unavailable)
+        elif errors:
+            names = dict(HOTKEY_ACTIONS)
+            self.hk_status.configure(fg=NOTE_FG, text="\n".join(
+                f"⚠  {names[a]} ({pretty_hotkey(hk[a])}): {msg}. Pick another key." for a, msg in errors.items()))
+        elif hk["enabled"] and any(parse_hotkey(hk.get(a))[1] for a, _ in HOTKEY_ACTIONS):
+            self.hk_status.configure(fg="#4ade80", text="✔  Hotkeys are on. They work while you're in the game.")
+        elif hk["enabled"]:
+            self.hk_status.configure(fg=MUTED, text="Set a key above to start using hotkeys.")
+        else:
+            self.hk_status.configure(fg=MUTED, text="Hotkeys are off.")
+
+    def apply_hotkeys(self):
+        hk = self._hk_cfg()
+        keys = {a: hk.get(a, "") for a, _ in HOTKEY_ACTIONS} if hk["enabled"] else {}
+        try:
+            errors = self.hotkeys.apply(keys)
+        except Exception as ex:
+            errors = {a: str(ex) for a in keys if parse_hotkey(keys[a])[1]}
+        if hasattr(self, "hk_status"):
+            self._hk_refresh(errors)
+        return errors
+
+    def _hk_toggle(self):
+        hk = self._hk_cfg()
+        hk["enabled"] = bool(self.hk_enabled.get())
+        self.cfg["hotkeys"] = hk
+        save_cfg(self.cfg)
+        self.apply_hotkeys()
+
+    def _hk_set(self, action, value):
+        hk = self._hk_cfg()
+        # the same key can't do two things
+        for a, _ in HOTKEY_ACTIONS:
+            if value and a != action and hk.get(a) == value:
+                hk[a] = ""
+        hk[action] = value
+        self.cfg["hotkeys"] = hk
+        save_cfg(self.cfg)
+        self.apply_hotkeys()
+
+    def _hk_capture(self, action):
+        """Wait for the next key combo pressed in the app and use it for this action."""
+        if self._capturing:
+            self._hk_capture_end()
+        self.hotkeys.stop()                      # so pressing the current hotkey can be recorded
+        self._capturing, self._held = action, set()
+        self.hk_labels[action].configure(text="Press keys…", fg=ACCENT)
+        self.hk_status.configure(fg=MUTED, text="Press the key combo you want, for example Ctrl + Alt + →. "
+                                                "Esc cancels.")
+        self.focus_force()
+        # Listen on "all": the tracker's own shortcuts (arrows, Space, A/D) would catch those keys first
+        self.bind_all("<KeyPress>", self._hk_key_down)
+        self.bind_all("<KeyRelease>", self._hk_key_up)
+        self._cap_binds = ["<KeyPress>", "<KeyRelease>"]
+
+    def _hk_key_up(self, e):
+        self._held.discard(_TK_MODS.get(e.keysym, ""))
+
+    def _hk_key_down(self, e):
+        if not self._capturing:
+            return None
+        if e.keysym in _TK_MODS:
+            self._held.add(_TK_MODS[e.keysym])
+            return "break"
+        action = self._capturing
+        if e.keysym == "Escape":
+            self._hk_capture_end()
+            self.apply_hotkeys()
+            return "break"
+        mods = set(self._held)
+        st = int(e.state) if str(e.state).lstrip("-").isdigit() else 0
+        if st & 0x1:
+            mods.add("Shift")
+        if st & 0x4:
+            mods.add("Ctrl")
+        if sys.platform == "win32" and st & 0x20000:
+            mods.add("Alt")
+        if IS_MAC and st & 0x8:
+            mods.add("Cmd")
+        if IS_MAC and st & 0x10:
+            mods.add("Alt")
+        value, problem = hotkey_from_tk(e.keysym, int(getattr(e, "keycode", 0) or 0), mods)
+        if problem:
+            self.hk_status.configure(fg=NOTE_FG, text="⚠  " + problem + "  (Esc cancels.)")
+            return "break"
+        self._hk_capture_end()
+        self._hk_set(action, value)
+        return "break"
+
+    def _hk_capture_end(self):
+        for seq in getattr(self, "_cap_binds", []):
+            self.unbind_all(seq)
+        self._cap_binds = []
+        self._capturing = None
+        self._hk_refresh()
+
+    def _poll_hotkeys(self):
+        while self._hotkey_queue:
+            action = self._hotkey_queue.pop(0)
+            if self._capturing:
+                continue
+            {"next": self.next, "prev": self.prev, "restart": self.restart}.get(action, lambda: None)()
+        self.after(40, self._poll_hotkeys)
+
     def on_close(self):
+        try:
+            self.hotkeys.stop()
+        except Exception:
+            pass
         self.cfg["geometry"] = self.geometry()
         save_cfg(self.cfg)
         self.destroy()
