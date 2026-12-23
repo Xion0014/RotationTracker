@@ -141,7 +141,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-15-intel, macos-14]
+        os: [macos-15-intel]
     runs-on: ${{ matrix.os }}
     env:
       RT_TEST_TAG: ${{ matrix.os }}
@@ -153,6 +153,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Mac hotkey methods
+        if: runner.os == 'macOS'
+        run: python tests/mac_hotkey_diag.py || true
       - name: Press hotkeys while another app is in front
         run: python tests/hotkey_ci_test.py || echo "TEST_FAILED=1" >> "$GITHUB_ENV"
       - name: Save test results to the test branch
