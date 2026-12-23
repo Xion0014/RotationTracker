@@ -58,12 +58,19 @@ jobs:
   mac:
     needs: check
     if: needs.check.outputs.build == 'true'
-    runs-on: macos-latest
+    # GitHub's Apple-chip Mac machines are often full for hours; the Intel ones are usually free.
+    # python.org's Python is universal, so the app still runs natively on both kinds of Mac.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - name: Install universal Python from python.org
+        run: |
+          curl -fsSLo python.pkg https://www.python.org/ftp/python/3.12.8/python-3.12.8-macos11.pkg
+          sudo installer -pkg python.pkg -target /
+          PYBIN=/Library/Frameworks/Python.framework/Versions/3.12/bin
+          sudo ln -sf "$PYBIN/python3" "$PYBIN/python"
+          echo "$PYBIN" >> "$GITHUB_PATH"
+          "$PYBIN/python3" -c "import sys, tkinter, platform; print(sys.version, tkinter.TkVersion, platform.machine())"
       - name: Build app
         run: |
           python -m pip install --upgrade pyinstaller
