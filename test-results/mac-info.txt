@@ -2,8 +2,8 @@ dist/RotationTracker.app/Contents/MacOS/RotationTracker: Mach-O universal binary
 dist/RotationTracker.app/Contents/MacOS/RotationTracker (for architecture x86_64):	Mach-O 64-bit executable x86_64
 dist/RotationTracker.app/Contents/MacOS/RotationTracker (for architecture arm64):	Mach-O 64-bit executable arm64
 ProductName:		macOS
-ProductVersion:		26.7.3
-BuildVersion:		25G342
+ProductVersion:		15.8.3
+BuildVersion:		24H241
 App is running
 codesign OK
 updater returned: ['/usr/bin/open', '-n', '/Users/runner/work/_temp/apps/RotationTracker.app', '--args']
