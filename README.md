@@ -30,7 +30,7 @@ If you say no, it won't ask again about that version, but the **Updates** button
 2. Raise `APP_VERSION` near the top of the file (for example `"1.0.0"` → `"1.1.0"`).
 3. Commit and push to `main`. The commit message becomes the release notes users see.
 
-GitHub Actions then builds the Windows exe and the Mac app and publishes the release with both (it takes a few minutes; watch the **Actions** tab). Pushes that don't change `APP_VERSION` don't create a release.
+GitHub Actions then builds the Windows exe and the Mac app. The release is published as soon as the Windows build is ready, and the Mac version is attached when its build finishes (GitHub's Mac machines are sometimes busy, so that can take a while) (it takes a few minutes; watch the **Actions** tab). Pushes that don't change `APP_VERSION` don't create a release.
 
 Pushing to a branch named `build-something` builds and tests both versions without publishing a release; the Mac test commits a screenshot and results to that branch.
 

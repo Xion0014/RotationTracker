@@ -2088,8 +2088,10 @@ class App(tk.Tk):
             msg += f"\n\nWhat's new:\n{notes}"
         msg += "\n\nUpdate now? The app will restart."
         if is_frozen() and not rel["exe_url"]:
-            messagebox.showinfo(APP_NAME, f"Version {rel['version']} is being prepared. "
-                                          "Try again in a few minutes.")
+            # The release is out but this computer's version is still being built
+            if manual:
+                messagebox.showinfo(APP_NAME, f"Version {rel['version']} is being prepared for this "
+                                              "computer. Try again a bit later.")
             return
         ans = messagebox.askyesno(APP_NAME, msg, parent=self)
         if ans:

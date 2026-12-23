@@ -127,20 +127,37 @@ jobs:
           name: mac
           path: RotationTracker-mac.zip
 
+  # Publish as soon as the Windows build is ready; GitHub's Mac machines are sometimes
+  # busy for a long time, so the Mac version is attached when its build finishes.
   release:
-    needs: [check, windows, mac]
+    needs: [check, windows]
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          path: out
+          name: windows
+          path: out/windows
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VER="${{ needs.check.outputs.version }}"
-          gh release create "v$VER" out/windows/RotationTracker.exe out/mac/RotationTracker-mac.zip \
+          gh release create "v$VER" out/windows/RotationTracker.exe \
             --title "Rotation Tracker v$VER" \
             --notes "$(git log -1 --pretty=%B | grep -v -E '^(Co-Authored-By|Claude-Session|Signed-off-by):')"
+
+  mac-upload:
+    needs: [check, mac, release]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac
+          path: out/mac
+      - name: Attach the Mac version to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v${{ needs.check.outputs.version }}" out/mac/RotationTracker-mac.zip --clobber -R "$GITHUB_REPOSITORY"
