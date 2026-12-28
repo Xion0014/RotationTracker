@@ -74,15 +74,15 @@ jobs:
         run: |
           mkdir -p test-results old
           MP="/c/Program Files/Windows Defender/MpCmdRun.exe"
-          "$MP" -SignatureUpdate > /dev/null 2>&1 || true
+          "$MP" -SignatureUpdate -MMPC > sig.txt 2>&1 || "$MP" -SignatureUpdate > sig.txt 2>&1 || true
           gh release download --pattern RotationTracker.exe --dir old -R "$GITHUB_REPOSITORY" || true
           {
             echo "Defender signatures:"; powershell -Command "(Get-MpComputerStatus).AntivirusSignatureVersion" || true
             for f in old/RotationTracker.exe dist/RotationTracker.exe; do
               [ -f "$f" ] || continue
-              "$MP" -Scan -ScanType 3 -File "$(cygpath -w "$f")" -DisableRemediation > scan.txt 2>&1; code=$?
+              code=0; "$MP" -Scan -ScanType 3 -File "$(cygpath -w "$f")" -DisableRemediation > scan.txt 2>&1 || code=$?
               echo "$f -> exit $code ($( [ $code = 2 ] && echo THREAT FOUND || echo no threat ))"
-              grep -iE "threat|found" scan.txt | head -3
+              grep -iE "threat|found" scan.txt | head -3 || true
             done
             powershell -Command "(Get-Item dist/RotationTracker.exe).VersionInfo | Format-List FileDescription,ProductVersion,CompanyName" || true
           } 2>&1 | tee test-results/defender.txt
