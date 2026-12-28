@@ -4,7 +4,7 @@ REM Requires Python 3 (https://www.python.org/downloads/ - tick "Add python.exe 
 
 cd /d "%~dp0"
 echo Installing PyInstaller...
-python -m pip install --upgrade pyinstaller
+python -m pip install --upgrade pyinstaller certifi
 if errorlevel 1 (
     echo.
     echo Python was not found. Install it from python.org and tick "Add python.exe to PATH".
