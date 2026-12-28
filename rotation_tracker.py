@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.5.2"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -991,9 +991,28 @@ def _ver_tuple(v):
     return tuple(int(x) for x in re.findall(r"\d+", str(v))[:4]) or (0,)
 
 
+_SSL_CONTEXT = None
+
+
+def _ssl_context():
+    """Trusted certificates for secure downloads. The packaged app carries its own list (certifi):
+    python.org's Python on a Mac doesn't use the system's, which breaks every https request."""
+    global _SSL_CONTEXT
+    if _SSL_CONTEXT is None:
+        import ssl
+        try:
+            import certifi
+            _SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            _SSL_CONTEXT = ssl.create_default_context()
+    return _SSL_CONTEXT
+
+
 def _http_get(url, timeout=15):
     req = urllib.request.Request(url, headers={"User-Agent": f"RotationTracker/{APP_VERSION}",
                                                "Accept": "application/vnd.github+json"})
+    if url.startswith("https:"):
+        return urllib.request.urlopen(req, timeout=timeout, context=_ssl_context())
     return urllib.request.urlopen(req, timeout=timeout)
 
 
@@ -2385,8 +2404,11 @@ class App(tk.Tk):
         def done(rel, err):
             self._checking = False
             if err:
-                if manual:
-                    messagebox.showerror(APP_NAME, f"Couldn't check for updates:\n\n{err}")
+                if manual and messagebox.askyesno(
+                        APP_NAME, f"Couldn't check for updates:\n\n{err}\n\n"
+                                  "Open the download page to get the latest version yourself?", icon="warning"):
+                    import webbrowser
+                    webbrowser.open(f"https://github.com/{GITHUB_REPO}/releases/latest")
                 return
             newer = _ver_tuple(rel["version"]) > _ver_tuple(APP_VERSION)
             if not newer:
@@ -2659,6 +2681,15 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             pass
+    if len(sys.argv) > 2 and sys.argv[1] == "--selftest-network":
+        # Used by the release build: can the packaged app reach GitHub over https?
+        with open(sys.argv[2], "w", encoding="utf-8") as f:
+            try:
+                rel = fetch_latest_release()
+                f.write(f"OK latest={rel['tag']} asset={'yes' if rel['exe_url'] else 'no'}\n")
+            except Exception as ex:
+                f.write(f"FAIL {ex}\n")
+        return
     start = sys.argv[1] if len(sys.argv) > 1 else None
     App(start).mainloop()
 
