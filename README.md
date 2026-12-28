@@ -72,16 +72,16 @@ The app has four tabs: **Tracker**, **Paste**, **Saved** and **Settings**.
 Paste a rotation straight from chat, in any of the formats below. As you type, the app shows what it found (for example *"22 turns found · 5 team members"*), or what's missing.
 
 - **Load into tracker** opens it right away, without saving.
-- **Save…** (`Ctrl+S` / `⌘S`) asks for a name and adds it to **Saved**.
+- **Save…** (`Ctrl+S` / `⌘S`) asks for a **Name**, the **Boss** and the guild boss **Type** (MLD, DOD, NOD or SOS), and adds it to **Saved**. Each rotation is saved as its own file, so you can keep as many as you like. If the box holds a rotation you've already saved, you can **update** it or **save it as a new rotation**.
 - **Paste from clipboard** replaces the box with what you copied. Whatever's in the box is kept when you close the app.
 
 ### Saved
 
-Your saved rotations, newest first, with the boss and number of turns.
+Your saved rotations, newest first, with the type, boss and number of turns. The boss and type are written at the top of each rotation's file (`Boss: …` and `Type: …`), so they come along when you share it.
 
 - **Open in tracker** (or double-click) opens one on the turn you left it.
-- **Edit** puts it in the Paste tab; **Save…** there updates it.
-- **Rename…**, **Delete** and **Export…** (save a copy to share).
+- **Edit text** puts it in the Paste tab; **Save…** there updates it.
+- **Details…** changes its name, boss or type. **Delete** and **Export…** (save a copy to share).
 - **Save current rotation** adds whatever is open in the tracker, such as a file you opened.
 - **Show folder** opens the folder they're kept in. Each one is a normal `.txt` or `.json` file, so you can also share or back them up from there:
   - Windows: `%APPDATA%\RotationTracker\Saved rotations`

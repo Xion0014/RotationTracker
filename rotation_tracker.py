@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.5.2"
+APP_VERSION = "1.6.0"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -723,7 +723,10 @@ def parse_text(raw):
     for line in raw.splitlines():
         if not line.strip() or line.strip().startswith("//"):
             continue
-        is_first, first = first, False
+        is_meta_line = bool(META_RE.match(line))
+        is_first = first and not is_meta_line          # "Boss:"/"Type:" lines above the title don't count
+        if not is_meta_line:
+            first = False
 
         # "-Break-", "--- Break ---", a bare "Break": divider before the break turns
         if DIVIDER_RE.match(line):
@@ -925,6 +928,48 @@ def library_path(name, raw):
     return os.path.join(library_dir(), safe_name(name) + (".json" if is_json_source(raw) else ".txt"))
 
 
+GUILD_TYPES = ("MLD", "DOD", "NOD", "SOS")
+
+
+def rot_meta(rot, *labels):
+    """First 'Label: value' from a rotation's details, e.g. rot_meta(rot, "Boss")."""
+    for m in rot.get("meta") or []:
+        k, _, v = m.partition(":")
+        if k.strip().lower() in [l.lower() for l in labels] and v.strip():
+            return v.strip()
+    return ""
+
+
+def guess_guild_type(rot):
+    t = rot_meta(rot, "Type", "Mode").upper()
+    if t in GUILD_TYPES:
+        return t
+    m = re.search(r"\b(MLD|DOD|NOD|SOS)\b", rot.get("title", ""), re.I)
+    return m.group(1).upper() if m else ""
+
+
+def set_rotation_details(raw, boss, gtype):
+    """Write the boss and guild boss type into the rotation itself, so they travel with the file."""
+    raw = raw.lstrip("\ufeff")
+    if is_json_source(raw):
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
+        if data is not None:
+            if isinstance(data, list):
+                data = {"turns": data}
+            setup = data.setdefault("setup", {})
+            setup["boss"], setup["type"] = boss, gtype
+            return json.dumps(data, indent=2, ensure_ascii=False)
+    lines = raw.splitlines()
+    first_turn = next((i for i, l in enumerate(lines) if COMPACT_RE.match(l) or HEADER_RE.match(l)), len(lines))
+    keep = [l for i, l in enumerate(lines)
+            if not (i < first_turn and re.match(r"^\s*(boss|type|mode)\s*[:=]", l, re.I))]
+    head = ([f"Boss: {boss}"] if boss else []) + ([f"Type: {gtype}"] if gtype else [])
+    return "\n".join(head + keep)
+
+
 def library_save(raw, name, replace=None):
     """Save rotation text under name. replace: an existing saved file this one takes over from."""
     path = library_path(name, raw)
@@ -944,11 +989,11 @@ def library_entries():
         if not os.path.isfile(p) or os.path.splitext(n)[1].lower() not in (".txt", ".json"):
             continue
         e = {"path": p, "name": os.path.splitext(n)[0], "mtime": os.path.getmtime(p),
-             "title": "", "turns": 0, "boss": "", "error": ""}
+             "title": "", "turns": 0, "boss": "", "type": "", "error": ""}
         try:
             rot = load_rotation(p)
             e["title"], e["turns"] = rot["title"], len(rot["turns"])
-            e["boss"] = next((m.split(":", 1)[1].strip() for m in rot["meta"] if m.startswith("Boss:")), "")
+            e["boss"], e["type"] = rot_meta(rot, "Boss"), guess_guild_type(rot)
         except Exception as ex:
             e["error"] = str(ex).splitlines()[0]
         out.append(e)
@@ -1811,14 +1856,109 @@ class App(tk.Tk):
         self.open_file(path)
         self.nb.select(self.tracker)
 
-    def _ask_name(self, title, prompt, default):
-        return simpledialog.askstring(title, prompt, initialvalue=default, parent=self)
+    def _details_dialog(self, title, name, boss, gtype, link_name=None, update_default=True):
+        """Name, Boss and guild boss Type, plus 'update or save as new' when linked to a saved one.
+        Returns {"name", "boss", "type", "mode"} or None."""
+        win = tk.Toplevel(self)
+        win.title(title)
+        win.configure(bg=BG)
+        win.transient(self)
+        win.resizable(False, False)
+        win.attributes("-topmost", self.on_top.get())
+        body = tk.Frame(win, bg=BG)
+        body.pack(fill="both", expand=True, padx=18, pady=16)
+        result = {}
 
-    def _save_flow(self, raw, default_name, replace=None):
-        """Ask for a name and save; returns the saved path or None."""
-        name = self._ask_name("Save rotation", "Name for this rotation:", default_name)
-        if not name or not name.strip():
+        def label(text, r):
+            tk.Label(body, text=text, bg=BG, fg=MUTED, font=self.f(10, "bold"), anchor="w").grid(
+                row=r, column=0, sticky="w", pady=(0, 3), columnspan=2)
+
+        def entry_style(w):
+            w.configure(bg=PANEL, fg=FG, insertbackground=FG, relief="flat", font=self.f(11),
+                        highlightthickness=1, highlightbackground=CARD, highlightcolor=ACCENT)
+
+        label("Name", 0)
+        name_var = tk.StringVar(value=name)
+        name_e = tk.Entry(body, textvariable=name_var, width=38)
+        entry_style(name_e)
+        name_e.grid(row=1, column=0, columnspan=2, sticky="we", ipady=4, pady=(0, 10))
+
+        label("Boss", 2)
+        boss_var = tk.StringVar(value=boss)
+        try:
+            known = sorted({e["boss"] for e in library_entries() if e["boss"]}, key=str.lower)
+        except OSError:
+            known = []
+        boss_e = ttk.Combobox(body, textvariable=boss_var, values=known, font=self.f(11), width=24)
+        boss_e.grid(row=3, column=0, sticky="we", pady=(0, 10))
+
+        tk.Label(body, text="Type", bg=BG, fg=MUTED, font=self.f(10, "bold"), anchor="w").grid(
+            row=2, column=1, sticky="w", padx=(10, 0), pady=(0, 3))
+        type_var = tk.StringVar(value=gtype or "\u2014")
+        type_e = ttk.Combobox(body, textvariable=type_var, values=("\u2014",) + GUILD_TYPES, state="readonly",
+                              font=self.f(11), width=7)
+        type_e.grid(row=3, column=1, sticky="w", padx=(10, 0), pady=(0, 10))
+
+        mode_var = tk.StringVar(value="update" if update_default else "new")
+        if link_name:
+            for i, (val, text) in enumerate((("update", f"Update \u201c{link_name}\u201d"),
+                                             ("new", "Save as a new rotation"))):
+                tk.Radiobutton(body, text=text, variable=mode_var, value=val, bg=BG, fg=FG, selectcolor=PANEL,
+                               activebackground=BG, activeforeground=FG, font=self.f(11), anchor="w",
+                               highlightthickness=0, bd=0,
+                               command=lambda: on_mode()).grid(row=4 + i, column=0, columnspan=2, sticky="w")
+
+        def on_mode():
+            # switching to "new" with the old name would replace the old one: suggest the title instead
+            if mode_var.get() == "new" and name_var.get().strip() == (link_name or "") and suggested_new:
+                name_var.set(suggested_new)
+            elif mode_var.get() == "update" and link_name:
+                name_var.set(link_name)
+
+        suggested_new = name if not link_name or name != link_name else ""
+        btns = tk.Frame(body, bg=BG)
+        btns.grid(row=6, column=0, columnspan=2, sticky="e", pady=(14, 0))
+
+        def save(e=None):
+            n = name_var.get().strip()
+            if not n:
+                name_e.focus_set()
+                return
+            t = type_var.get()
+            result.update(name=n, boss=boss_var.get().strip(), type="" if t not in GUILD_TYPES else t,
+                          mode=mode_var.get() if link_name else "new")
+            win.destroy()
+
+        self._btn(btns, "Cancel", win.destroy).pack(side="left")
+        self._btn(btns, "Save", save, bg=ACCENT, fg="white", bold=True).pack(side="left", padx=(8, 0))
+        win.bind("<Return>", save)
+        win.bind("<Escape>", lambda e: win.destroy())
+        win.update_idletasks()
+        x = self.winfo_rootx() + max(0, (self.winfo_width() - win.winfo_width()) // 2)
+        y = self.winfo_rooty() + 80
+        win.geometry(f"+{x}+{y}")
+        name_e.focus_set()
+        name_e.select_range(0, "end")
+        try:
+            win.grab_set()
+        except tk.TclError:
+            pass
+        self.wait_window(win)
+        return result or None
+
+    def _save_flow(self, raw, rot, default_name, replace=None, allow_new=False, update_default=True,
+                   title="Save rotation"):
+        """Ask for the name, boss and type, then save. replace: the saved file this updates.
+        allow_new: also offer saving it as a new rotation. Returns the saved path or None."""
+        link_name = os.path.splitext(os.path.basename(replace))[0] if replace and allow_new else None
+        res = self._details_dialog(title, default_name if not link_name or update_default else rot["title"],
+                                   rot_meta(rot, "Boss"), guess_guild_type(rot), link_name, update_default)
+        if not res:
             return None
+        if allow_new and res["mode"] == "new":
+            replace = None
+        name = res["name"]
+        raw = set_rotation_details(raw, res["boss"], res["type"])
         path = library_path(name, raw)
         same = replace and os.path.abspath(replace) == os.path.abspath(path)
         if os.path.exists(path) and not same:
@@ -1845,11 +1985,22 @@ class App(tk.Tk):
         if not self.paste_rot:
             return
         raw = self._paste_raw()
-        default = (os.path.splitext(os.path.basename(self.paste_saved_path))[0]
-                   if self.paste_saved_path else self.paste_rot["title"])
-        path = self._save_flow(raw, default, replace=self.paste_saved_path)
+        linked = self.paste_saved_path if self.paste_saved_path and os.path.exists(self.paste_saved_path) else None
+        same = False
+        if linked:
+            try:
+                same = load_rotation(linked)["title"] == self.paste_rot["title"]
+            except Exception:
+                same = False
+        default = os.path.splitext(os.path.basename(linked))[0] if linked and same else self.paste_rot["title"]
+        path = self._save_flow(raw, self.paste_rot, default, replace=linked, allow_new=True, update_default=same)
         if path:
-            self.paste_saved_path, self.paste_saved_raw = path, raw
+            # show what was saved (now with Boss/Type at the top) and stay linked to it
+            with open(path, encoding="utf-8-sig") as f:
+                saved = f.read().rstrip("\n")
+            self.paste_text.delete("1.0", "end")
+            self.paste_text.insert("1.0", saved)
+            self.paste_saved_path, self.paste_saved_raw = path, saved
             self._paste_check()
             # If this rotation is open in the tracker, show the saved changes
             if self.path and os.path.abspath(self.path) == os.path.abspath(path):
@@ -1868,7 +2019,7 @@ class App(tk.Tk):
         btns = tk.Frame(t, bg=BG)
         btns.pack(side="bottom", fill="x", padx=10, pady=10)
         self.saved_btns = []
-        for label, cmd in (("Rename\u2026", self.saved_rename), ("Edit", self.saved_edit),
+        for label, cmd in (("Details\u2026", self.saved_rename), ("Edit text", self.saved_edit),
                            ("Export\u2026", self.saved_export), ("Delete", self.saved_delete)):
             b = self._btn(btns, label, cmd)
             b.pack(side="left", padx=(0, 6))
@@ -1885,12 +2036,13 @@ class App(tk.Tk):
 
         self.saved_frame = tk.Frame(t, bg=BG)
         self.saved_frame.pack(fill="both", expand=True, padx=12, pady=(8, 0))
-        cols = ("name", "boss", "turns", "saved")
+        cols = ("name", "type", "boss", "turns", "saved")
         self.saved_tree = ttk.Treeview(self.saved_frame, columns=cols, show="headings",
                                        style="Dark.Treeview", selectmode="browse")
-        for c, label, w, anchor, stretch in (("name", "Name", 260, "w", True), ("boss", "Boss", 110, "w", False),
-                                             ("turns", "Turns", 60, "center", False),
-                                             ("saved", "Saved", 120, "w", False)):
+        for c, label, w, anchor, stretch in (("name", "Name", 240, "w", True), ("type", "Type", 60, "center", False),
+                                             ("boss", "Boss", 110, "w", False),
+                                             ("turns", "Turns", 55, "center", False),
+                                             ("saved", "Saved", 95, "w", False)):
             self.saved_tree.heading(c, text=label, anchor=anchor)
             self.saved_tree.column(c, width=w, anchor=anchor, stretch=stretch)
         sb = self._scrollbar(self.saved_frame, self.saved_tree.yview)
@@ -1919,9 +2071,10 @@ class App(tk.Tk):
             entries = []
             self.saved_info.configure(text=f"Couldn't read the saved rotations folder: {ex}")
         for e in entries:
-            when = datetime.fromtimestamp(e["mtime"]).strftime("%b %d, %Y")
+            dt = datetime.fromtimestamp(e["mtime"])
+            when = dt.strftime("%b %d") if dt.year == datetime.now().year else dt.strftime("%b %d, %Y")
             turns = str(e["turns"]) if not e["error"] else "!"
-            iid = tree.insert("", "end", values=(e["name"], e["boss"], turns, when),
+            iid = tree.insert("", "end", values=(e["name"], e["type"], e["boss"], turns, when),
                               tags=("broken",) if e["error"] else ())
             self.saved_paths[iid] = e
             if current and os.path.abspath(e["path"]) == os.path.abspath(current):
@@ -1984,7 +2137,11 @@ class App(tk.Tk):
             return
         with open(e["path"], encoding="utf-8-sig") as f:
             raw = f.read()
-        path = self._save_flow(raw, e["name"], replace=e["path"])
+        try:
+            rot = load_rotation(e["path"])
+        except Exception:
+            rot = {"title": e["name"], "meta": []}
+        path = self._save_flow(raw, rot, e["name"], replace=e["path"], title="Rotation details")
         if path:
             if self.paste_saved_path and os.path.abspath(self.paste_saved_path) == os.path.abspath(e["path"]):
                 self.paste_saved_path = path
@@ -2035,7 +2192,7 @@ class App(tk.Tk):
             return
         with open(self.path, encoding="utf-8-sig") as f:
             raw = f.read()
-        path = self._save_flow(raw, self.rot["title"])
+        path = self._save_flow(raw, self.rot, self.rot["title"])
         if path:
             # Keep your place: carry the current turn over to the saved copy
             self.cfg.setdefault("positions", {})[os.path.abspath(path)] = self.idx
