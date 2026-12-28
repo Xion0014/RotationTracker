@@ -1,0 +1,31 @@
+Defender signatures:
+1.469.12.0
+
+
+AMRunningMode             : Normal
+AntivirusEnabled          : True
+RealTimeProtectionEnabled : False
+AMServiceEnabled          : True
+
+
+
+== control-clean.exe -> exit 2
+     Scan starting...
+     CmdTool: Failed with hr = 0x80508023. Check C:\Users\RUNNER~1\AppData\Local\Temp\MpCmdRun.log for more information
+== control-eicar.txt -> exit 2
+     Scan starting...
+     CmdTool: Failed with hr = 0x80508023. Check C:\Users\RUNNER~1\AppData\Local\Temp\MpCmdRun.log for more information
+== old/RotationTracker.exe -> exit 2
+     Scan starting...
+     CmdTool: Failed with hr = 0x80508023. Check C:\Users\RUNNER~1\AppData\Local\Temp\MpCmdRun.log for more information
+== dist/RotationTracker.exe -> exit 2
+     Scan starting...
+     CmdTool: Failed with hr = 0x80508023. Check C:\Users\RUNNER~1\AppData\Local\Temp\MpCmdRun.log for more information
+
+
+FileDescription : Rotation Tracker
+ProductVersion  : 1.6.1
+CompanyName     : Xion0014
+
+
+
