@@ -18,6 +18,14 @@ Download **`RotationTracker.exe`** and run it.
 
 After that it opens normally. Works on both Apple-chip and Intel Macs. Keep it in Applications so it can update itself.
 
+### If Windows Security flags it
+
+Some antivirus programs, including Windows Security, sometimes flag small apps that aren't code-signed as **Trojan:Win32/Wacatac.B!ml** or similar. The `!ml` means it's a machine-learning guess, not a match with real malware. Rotation Tracker is open source and every exe on the Releases page is built by GitHub straight from the code in this repo (see the **Actions** tab).
+
+- To check your copy, compare its SHA-256 with the one shown next to the file on the Releases page (PowerShell: `Get-FileHash RotationTracker.exe`).
+- If it matches, you can allow it in **Windows Security → Virus & threat protection → Protection history**: open the Rotation Tracker item and choose **Allow on device**.
+- Reporting the false alarm to Microsoft at https://www.microsoft.com/en-us/wdsi/filesubmission (choose *Incorrectly detected as malware*) clears it for everyone, usually within a few days.
+
 ## Updates
 
 The app checks for a new version each time it starts. When one is out, it asks whether to update; say yes and it downloads the new version, replaces itself and restarts. You can also check any time with the **Updates** button.
