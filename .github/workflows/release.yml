@@ -78,11 +78,14 @@ jobs:
           gh release download --pattern RotationTracker.exe --dir old -R "$GITHUB_REPOSITORY" || true
           {
             echo "Defender signatures:"; powershell -Command "(Get-MpComputerStatus).AntivirusSignatureVersion" || true
-            for f in old/RotationTracker.exe dist/RotationTracker.exe; do
+            powershell -Command "Get-MpComputerStatus | Format-List AMRunningMode,AntivirusEnabled,RealTimeProtectionEnabled,AMServiceEnabled" || true
+            cp /c/Windows/System32/notepad.exe control-clean.exe
+            printf '%s' 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*' > control-eicar.txt
+            for f in control-clean.exe control-eicar.txt old/RotationTracker.exe dist/RotationTracker.exe; do
               [ -f "$f" ] || continue
               code=0; "$MP" -Scan -ScanType 3 -File "$(cygpath -w "$f")" -DisableRemediation > scan.txt 2>&1 || code=$?
-              echo "$f -> exit $code ($( [ $code = 2 ] && echo THREAT FOUND || echo no threat ))"
-              grep -iE "threat|found" scan.txt | head -3 || true
+              echo "== $f -> exit $code"
+              sed 's/^/     /' scan.txt | head -12
             done
             powershell -Command "(Get-Item dist/RotationTracker.exe).VersionInfo | Format-List FileDescription,ProductVersion,CompanyName" || true
           } 2>&1 | tee test-results/defender.txt
