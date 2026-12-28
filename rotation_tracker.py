@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -1157,7 +1157,14 @@ def install_update(release, progress=None):
         url = f"https://raw.githubusercontent.com/{GITHUB_REPO}/{release['tag']}/rotation_tracker.py"
 
     tmp = target + ".new"
-    _download(url, tmp, progress)
+    try:
+        _download(url, tmp, progress)
+    except Exception:
+        try:
+            os.remove(tmp)          # don't leave half a download behind
+        except OSError:
+            pass
+        raise
 
     # Sanity-check the download before replacing anything
     with open(tmp, "rb") as f:
@@ -1179,6 +1186,15 @@ def install_update(release, progress=None):
     os.replace(target, old)
     os.replace(tmp, target)
     return [target] if is_frozen() else [sys.executable, target]
+
+
+def blocked_by_antivirus(err):
+    """Windows Security quarantining the download shows up as these errors."""
+    if not isinstance(err, OSError):
+        return False
+    text = str(err).lower()
+    return (getattr(err, "winerror", None) in (225, 226) or "virus" in text
+            or (sys.platform == "win32" and err.errno in (2, 13, 22) and ".new" in text))
 
 
 def cleanup_old_version():
@@ -2624,8 +2640,19 @@ class App(tk.Tk):
         def done(cmd, err):
             if err:
                 win.destroy()
-                messagebox.showerror(APP_NAME, f"The update failed, nothing was changed:\n\n{err}\n\n"
-                                               f"You can download it manually from:\n{rel['page']}")
+                if blocked_by_antivirus(err):
+                    msg = ("Your antivirus (usually Windows Security) stopped the download, so nothing was "
+                           "changed.\n\nThis is a false alarm that antivirus programs sometimes raise for small "
+                           "apps that aren't code-signed. Rotation Tracker is open source and built by GitHub "
+                           "from its public code.\n\nTo update, download the new version from the download "
+                           "page, or in Windows Security \u2192 Protection history, choose Allow for the "
+                           "Rotation Tracker item and try again.\n\nOpen the download page now?")
+                else:
+                    msg = (f"The update failed, nothing was changed:\n\n{err}\n\n"
+                           "Open the download page to get the new version yourself?")
+                if messagebox.askyesno(APP_NAME, msg, icon="warning"):
+                    import webbrowser
+                    webbrowser.open(rel["page"] or f"https://github.com/{GITHUB_REPO}/releases/latest")
                 return
             self.cfg["geometry"] = self.geometry()
             self.cfg.pop("skip_version", None)
