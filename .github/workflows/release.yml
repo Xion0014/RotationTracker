@@ -268,12 +268,9 @@ jobs:
           VER=$(python -c "import re;print(re.search(r'^APP_VERSION\s*=\s*\"([^\"]+)\"', open('rotation_tracker.py', encoding='utf-8').read(), re.M).group(1))")
           V4=$(python -c "import re;n=list(map(int,re.findall(r'\d+','$VER')))+[0,0,0,0];print('.'.join(map(str,n[:4])))")
           COMMON="--assume-yes-for-downloads --enable-plugin=tk-inter --windows-console-mode=disable \
-            --include-package=webview --include-package-data=webview \
-            --nofollow-import-to=webview.platforms.gtk --nofollow-import-to=webview.platforms.qt \
-            --nofollow-import-to=webview.platforms.cocoa --nofollow-import-to=webview.platforms.android \
-            --nofollow-import-to=webview.platforms.cef \
-            --include-package=clr_loader --include-package-data=clr_loader \
-            --include-package=pythonnet --include-package-data=pythonnet --include-module=clr \
+            --include-module=webview.platforms.winforms --include-module=webview.platforms.edgechromium \
+            --include-package-data=webview --include-package-data=clr_loader --include-package-data=pythonnet \
+            --include-module=clr \
             --include-package-data=certifi \
             --windows-company-name=Xion0014 --windows-product-name=RotationTracker \
             --windows-file-description=RotationTracker --windows-file-version=$V4 --windows-product-version=$V4 \
