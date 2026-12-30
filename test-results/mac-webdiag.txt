@@ -1,0 +1,5 @@
+[3671 block_ads=False] started
+[3671 block_ads=False] page loaded
+[4230 block_ads=True] started
+[4230 block_ads=True] page loaded
+[4230 block_ads=True] result {"adScriptLoaded":false,"adRequests":0,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X","detail":{}}
