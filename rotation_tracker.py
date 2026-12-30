@@ -1621,8 +1621,20 @@ def run_webview(url, parent, title):
         win.destroy()
 
     block = os.environ.get("RT_BLOCK_ADS") == "1"
+    diag_path = os.environ.get("RT_WEB_DIAG")
+
+    def diag_note(text):
+        if diag_path:
+            try:
+                with open(diag_path, "a", encoding="utf-8") as f:
+                    f.write(f"[{os.getpid()} block_ads={block}] {text}\n")
+            except OSError:
+                pass
+
+    diag_note("started; WEBVIEW2 args set: " + str(bool(os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"))))
 
     def after_load():
+        diag_note("page loaded")
         if block:
             try:
                 win.load_css(AD_CSS)                    # hide the empty ad boxes
@@ -1646,9 +1658,8 @@ def run_webview(url, parent, title):
                 try:
                     out = win.evaluate_js(js)
                 except Exception as ex:
-                    out = f"error {ex}"
-                with open(diag, "a", encoding="utf-8") as f:
-                    f.write(f"block_ads={block} {out}\n")
+                    out = f"error {type(ex).__name__}: {ex}"
+                diag_note(f"result {out}")
             _t.Thread(target=report, daemon=True).start()
 
     win.events.loaded += after_load
