@@ -281,13 +281,13 @@ jobs:
           ls -la nk-folder/rotation_tracker.dist | head -5; ls -la nk-onefile/*.exe
       - name: Check both builds start and reach GitHub
         run: |
-          mkdir -p test-results
+          mkdir -p test-results; rm -f test-results/nuitka.txt
           for b in nk-folder/rotation_tracker.dist/RotationTracker.exe nk-onefile/RotationTracker.exe; do
             "./$b" --selftest-network net.txt || true
             echo "$b: $(cat net.txt 2>/dev/null || echo 'no result')" | tee -a test-results/nuitka.txt
             rm -f net.txt
           done
-          grep -c ": OK" test-results/nuitka.txt | grep -q 2
+          test "$(grep -c ': OK' test-results/nuitka.txt)" -ge 2
       - name: Screenshot the Tools tab (folder build)
         shell: pwsh
         run: |
