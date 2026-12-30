@@ -3271,8 +3271,22 @@ def main():
         except Exception:
             pass
     if len(sys.argv) > 2 and sys.argv[1] == "--webview":
-        run_webview(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else 0,
-                    sys.argv[4] if len(sys.argv) > 4 else APP_NAME)
+        try:
+            run_webview(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else 0,
+                        sys.argv[4] if len(sys.argv) > 4 else APP_NAME)
+        except BaseException:
+            # keep a record: the calculator window has no console to show errors in
+            import traceback
+            text = traceback.format_exc()
+            for path in (os.environ.get("RT_WEB_DIAG"), os.path.join(data_dir(), "calculator-error.log")):
+                if path:
+                    try:
+                        os.makedirs(os.path.dirname(path), exist_ok=True)
+                        with open(path, "a", encoding="utf-8") as f:
+                            f.write(text + "\n")
+                    except OSError:
+                        pass
+            raise
         return
     if len(sys.argv) > 2 and sys.argv[1] == "--selftest-network":
         # Used by the release build: can the packaged app reach GitHub over https?
