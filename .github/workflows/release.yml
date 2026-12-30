@@ -278,8 +278,9 @@ jobs:
             --windows-company-name=Xion0014 --windows-product-name=RotationTracker \
             --windows-file-description=RotationTracker --windows-file-version=$V4 --windows-product-version=$V4 \
             --output-filename=RotationTracker.exe"
-          python -m nuitka --standalone $COMMON --output-dir=nk-folder rotation_tracker.py
-          python -m nuitka --onefile $COMMON --output-dir=nk-onefile rotation_tracker.py
+          mkdir -p test-results
+          python -m nuitka --standalone $COMMON --output-dir=nk-folder rotation_tracker.py 2>&1 | tail -60 > test-results/nuitka-build-folder.log; test ${PIPESTATUS[0]} = 0 || { tail -40 test-results/nuitka-build-folder.log; exit 1; }
+          python -m nuitka --onefile $COMMON --output-dir=nk-onefile rotation_tracker.py 2>&1 | tail -60 > test-results/nuitka-build-onefile.log; test ${PIPESTATUS[0]} = 0 || { tail -40 test-results/nuitka-build-onefile.log; exit 1; }
           ls -la nk-folder/rotation_tracker.dist | head -5; ls -la nk-onefile/*.exe
       - name: Check both builds start and reach GitHub
         run: |
