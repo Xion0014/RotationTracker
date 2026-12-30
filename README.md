@@ -105,6 +105,8 @@ LufelNet's **Defense Calculator** and **Critical Calculator**, without opening a
 
 The calculators are made by LufelNet ([lufel.net](https://lufel.net)); the app just shows their pages.
 
+**Ads:** the pages show LufelNet's ads, which pay for the free site. If you'd rather not see them, tick **Block ads in the Tools tab** on the Settings tab (off by default). Please consider supporting LufelNet another way if you do.
+
 ### Settings: hotkeys that work in the game
 
 Flip turns without leaving the game. On the **Settings** tab, tick **Use global hotkeys**, then click **Change…** next to *Next turn*, *Previous turn* or *Restart* and press the combo you want. These keys work even when the tracker isn't the active window.
