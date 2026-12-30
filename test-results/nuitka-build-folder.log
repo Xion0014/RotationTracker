@@ -1,0 +1,6 @@
+Nuitka-Options: Used command line options:
+Nuitka-Options:   --standalone --assume-yes-for-downloads --enable-plugin=tk-inter --windows-console-mode=disable --include-module=webview.platforms.winforms --include-module=webview.platforms.edgechromium --include-module=webview.platforms.win32 --include-module=webview.platforms.mshtml --include-module=webview.dom --include-module=webview.models --include-module=webview.menu --include-module=webview.screen --include-module=webview.window --include-package-data=webview --include-package-data=clr_loader --include-package-data=pythonnet --include-module=clr --include-package-data=certifi --windows-company-name=Xion0014 --windows-product-name=RotationTracker --windows-file-description=RotationTracker --windows-file-version=1.7.1.0 --windows-product-version=1.7.1.0 --output-filename=RotationTracker.exe --output-dir=nk-folder rotation_tracker.py
+Nuitka: Starting Python compilation with:
+Nuitka:   Version '2.8.10' on Python 3.12 (flavor 'CPython Official') commercial grade 'not installed'.
+FATAL: pywebview: Conflict between user and plugin decision for module 'webview.platforms.win32'.
+Nuitka-Reports: Compilation crash report written to file 'nuitka-crash-report.xml'.
