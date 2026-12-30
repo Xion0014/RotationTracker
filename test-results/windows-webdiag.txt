@@ -1,0 +1,5 @@
+[5616 block_ads=False] started
+[5616 block_ads=False] page loaded
+[4272 block_ads=True] started
+[4272 block_ads=True] windows ad blocker: on
+[4272 block_ads=True] page loaded
