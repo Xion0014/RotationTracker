@@ -1,0 +1,6 @@
+[6070 block_ads=False] started
+[6070 block_ads=False] page loaded
+[6070 block_ads=False] result {"adScriptLoaded":false,"adRequests":11,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X","detail":{"securepubads.g.doubleclick.net status=0 no-data":2,"gum.criteo.com status=0 no-data":1,"match.adsrvr.org status=0 no-data":2,"c.amazon-adsystem.com status=0 no-data":2,"config.aps.amazon-adsystem.com status=0 no-data":1,"ad.doubleclick.net status=0 no-data":1,"ib.adnxs.com status=0 no-data":1,"image6.pubmatic.com status=0 no-data":1}}
+[6799 block_ads=True] started
+[6799 block_ads=True] page loaded
+[6799 block_ads=True] result {"adScriptLoaded":false,"adRequests":0,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X","detail":{}}
