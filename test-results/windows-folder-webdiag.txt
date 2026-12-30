@@ -1,0 +1,5 @@
+[5996 block_ads=False] started
+[5996 block_ads=False] import clr_loader: ok
+[5996 block_ads=False] import pythonnet: ok
+[5996 block_ads=False] import clr: ok
+[5996 block_ads=False] import webview.platforms.winforms: ok

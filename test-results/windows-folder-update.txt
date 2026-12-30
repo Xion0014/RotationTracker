@@ -1,0 +1,2 @@
+OK kind=windows-folder restart=['D:\\a\\RotationTracker\\RotationTracker\\installed\\RotationTracker\\RotationTracker.exe'] replaced_while_running=972
+updated copy still runs: OK latest=v1.7.1 asset=no
