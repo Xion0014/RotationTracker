@@ -1567,12 +1567,6 @@ AD_CSS = ("ins.adsbygoogle, .adsbygoogle, iframe[src*='doubleclick'], iframe[src
           "[data-google-query-id] { display: none !important; }")
 
 
-def webview2_ad_args():
-    """Edge WebView2 browser arguments that make ad networks' addresses fail to load."""
-    rules = ", ".join(f"MAP {h} ~NOTFOUND, MAP *.{h} ~NOTFOUND" for h in AD_HOSTS)
-    return f'--disable-features=ElasticOverscroll --host-resolver-rules="{rules}"' 
-
-
 def self_command():
     """Command that starts this app again (the exe, or python + this script)."""
     return [sys.executable] if is_frozen() else [sys.executable, os.path.abspath(__file__)]
@@ -1631,7 +1625,9 @@ def run_webview(url, parent, title):
             except OSError:
                 pass
 
-    diag_note("started; WEBVIEW2 args set: " + str(bool(os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"))))
+    diag_note("started")
+    if block and sys.platform == "win32":
+        diag_note("windows ad blocker: " + _windows_block_ads())
 
     def after_load():
         diag_note("page loaded")
@@ -1673,6 +1669,29 @@ def run_webview(url, parent, title):
 
     webview.start(start_func, private_mode=False,
                   storage_path=os.path.join(data_dir(), "web-noads" if block else "web"))
+
+
+def _windows_block_ads():
+    """Edge WebView2: answer requests to ad networks with an empty 'blocked' reply."""
+    try:
+        import webview.platforms.winforms  # noqa: F401  (loads Edge WebView2 support)
+        from webview.platforms import edgechromium as ec
+    except Exception as ex:
+        return f"unavailable ({ex})"
+    original = ec.EdgeChrome.on_web_resource_request
+
+    def on_request(self, sender, args):
+        try:
+            host = str(args.Request.Uri).split("/")[2].split(":")[0].lower()
+            if any(host == h or host.endswith("." + h) for h in AD_HOSTS):
+                args.Response = sender.Environment.CreateWebResourceResponse(None, 403, "Blocked", "")
+                return None
+        except Exception:
+            pass
+        return original(self, sender, args)
+
+    ec.EdgeChrome.on_web_resource_request = on_request
+    return "on"
 
 
 def _mac_block_ads(win):
@@ -3185,8 +3204,6 @@ class App(tk.Tk):
             env = clean_child_env()
             if self.cfg.get("block_ads"):
                 env["RT_BLOCK_ADS"] = "1"
-                if sys.platform == "win32":
-                    env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = webview2_ad_args()
             self.tool_procs[key] = subprocess.Popen(
                 self_command() + ["--webview", url, str(parent), f"{label} \u2014 {APP_NAME}"],
                 env=env, cwd=os.path.dirname(os.path.abspath(sys.executable)))
