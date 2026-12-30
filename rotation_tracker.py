@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -153,11 +153,11 @@ def parse_source(raw, json_expected=False):
     raw = raw.lstrip("\ufeff")
     if is_json_source(raw):
         try:
-            return tag_personas(parse_json(json.loads(raw)))
+            return tag_personas(normalize_chars(parse_json(json.loads(raw))))
         except json.JSONDecodeError as e:
             if json_expected:
                 raise ValueError(f"This JSON has a formatting error:\n{e}")
-    return tag_personas(parse_text(raw))
+    return tag_personas(normalize_chars(parse_text(raw)))
 
 
 def load_rotation(path):
@@ -426,7 +426,10 @@ WONDER_PERSONAS = [
     "Yamata-no-Orochi", "Alice", "Kohryu", "Yoshitsune", "Black Frost", "Cu Chulainn", "Gabriel",
     "Kurama Tengu", "Mada", "Mara", "Michael", "Nidhoggr", "Sandalphon", "Vishnu", "Yatsufusa",
     # Newer than that list, or seen in rotations
-    "Nian",
+    "Nian", "Vasuki", "Satanael", "Lucifer", "Messiah", "Cybele", "Odin", "Loki", "Mot", "Shiva",
+    "Ishtar", "Mother Harlot", "Siegfried", "Attis", "Uriel", "Raphael", "Metatron", "Abaddon",
+    "Futsunushi", "Take-Minakata", "Ongyo-Ki", "Hanuman", "Kali", "Forneus", "Kikuri",
+    "Arsene",
 ]
 # Other names for the same personas, and short forms people write
 PERSONA_ALIASES = {
@@ -443,7 +446,17 @@ PERSONA_ALIASES = {
 # The other characters' codenames, so they're never taken for a persona
 KNOWN_CHARS = {"WONDER", "MIKU", "JOKER", "SKULL", "MONA", "PANTHER", "FOX", "QUEEN", "ORACLE", "NOIR",
                "CROW", "VIOLET", "MARIAN", "KEY", "CHORD", "MESSA", "MOKO", "RIN", "PHOEBE", "CATTLE",
-               "PUPPET", "BERRY", "KOTONE", "TWINS"}
+               "PUPPET", "BERRY", "KOTONE", "TWINS", "ELIZABETH", "MITSURU", "YUI"}
+# Short names people write for a character -> the name shown in the tracker
+CHAR_ALIASES = {"LIZ": "ELIZABETH", "LIZZ": "ELIZABETH", "LIZZY": "ELIZABETH", "LIZZIE": "ELIZABETH",
+                "ELIZ": "ELIZABETH", "ELIZA": "ELIZABETH", "BETH": "ELIZABETH"}
+# Characters with a color of their own (everyone else gets one from CHAR_PALETTE)
+FIXED_CHAR_COLORS = {"ELIZABETH": "#818cf8"}
+
+
+def canonical_char(name):
+    k = re.sub(r"[^A-Z]", "", str(name).upper())
+    return CHAR_ALIASES.get(k, name)
 # Capitalised words at the start of an action that are not a persona (for unknown-persona guessing)
 NOT_PERSONA = {"DOUBLE", "TRIPLE", "THEN", "AND", "OR", "ALL", "BOTH", "AUTO", "SKIP", "WAIT", "SWAP",
                "SWITCH", "HEAL", "ITEM", "ITEMS", "USE", "HP", "SP", "BOSS", "ADD", "ADDS", "NOTE", "IF",
@@ -484,6 +497,21 @@ def split_persona(words, declared=()):
         if pk == w0 or (len(w0) >= 4 and " " not in p and pk.startswith(w0)):
             return p, 1
     return "", 0
+
+
+def normalize_chars(rot):
+    """'LIZ: S1', units named 'Liz', JSON 'char': 'Liz' -> ELIZABETH."""
+    for t in rot["turns"]:
+        for a in t["actions"]:
+            if a.get("char"):
+                c = canonical_char(a["char"])
+                if c != a["char"]:
+                    a["char"] = c
+    for u in rot.get("units") or []:
+        c = canonical_char(u["name"])
+        if c != u["name"]:
+            u["name"] = c.title()
+    return rot
 
 
 def tag_personas(rot):
@@ -620,6 +648,8 @@ def _compact_one(t, chars, personas, allow_guess=False):
         words = [words[0]] + words[two[1]:]
     elif w0 in EVERYONE:
         char = "EVERYONE"
+    elif w0 in CHAR_ALIASES:                         # "Liz B/C" -> Elizabeth
+        char = CHAR_ALIASES[w0]
     elif w0 in chars:
         char = w0
     elif w0 in MIKU_SONGS:
@@ -664,6 +694,10 @@ def _compact_one(t, chars, personas, allow_guess=False):
     detail = " ".join(rest)
     detail = re.sub(r"^\s*[xX×]\s*(\d+)\b", r"×\1", detail)    # "GFB x 2" -> "×2"
     detail = re.sub(r"^\s*-\s+", "", detail)                     # "S3 - (4)" -> "(4)"
+    if char == "MIKU" and not song and detail:        # "Miku S2 Fire": the song after the button
+        first, _, more = detail.partition(" ")
+        if re.sub(r"[^\w]", "", first).upper() in MIKU_SONGS:
+            song, detail = MIKU_SONGS[re.sub(r"[^\w]", "", first).upper()], more.strip()
     if song:
         detail = ("♪ " + song + ("   " + detail if detail else "")).strip()
     return {"char": char, "btn": btn, "detail": detail, "alt": False, "kind": "action",
@@ -2248,15 +2282,17 @@ class App(tk.Tk):
         self.rot = rot
         self.path = os.path.abspath(path)
         self.char_colors = {}
-        for u in rot.get("units", []):
-            c = u["name"].upper()
-            if c not in self.char_colors:
-                self.char_colors[c] = CHAR_PALETTE[len(self.char_colors) % len(CHAR_PALETTE)]
-        for t in rot["turns"]:
-            for a in t["actions"]:
-                c = a["char"].upper()
-                if c and c not in self.char_colors:
-                    self.char_colors[c] = CHAR_PALETTE[len(self.char_colors) % len(CHAR_PALETTE)]
+        n = 0
+        names = [u["name"].upper() for u in rot.get("units", [])] + \
+                [a["char"].upper() for t in rot["turns"] for a in t["actions"] if a["char"]]
+        for c in names:
+            if c in self.char_colors:
+                continue
+            if c in FIXED_CHAR_COLORS:
+                self.char_colors[c] = FIXED_CHAR_COLORS[c]
+            else:
+                self.char_colors[c] = CHAR_PALETTE[n % len(CHAR_PALETTE)]
+                n += 1
         positions = self.cfg.get("positions", {})
         self.idx = positions.get(self.path, 0) if resume else 0
         self.idx = max(0, min(self.idx, len(rot["turns"]) - 1))
