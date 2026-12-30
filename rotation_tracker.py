@@ -1635,6 +1635,15 @@ def run_webview(url, parent, title):
                 pass
 
     diag_note("started")
+    if diag_path and sys.platform == "win32":
+        # find out exactly what fails if pywebview can't load its Windows parts
+        import traceback
+        for mod in ("clr_loader", "pythonnet", "clr", "webview.platforms.winforms"):
+            try:
+                __import__(mod)
+                diag_note(f"import {mod}: ok")
+            except BaseException:
+                diag_note(f"import {mod}: FAILED\n" + traceback.format_exc())
     if block and sys.platform == "win32":
         diag_note("windows ad blocker: " + _windows_block_ads())
 
