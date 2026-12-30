@@ -9,3 +9,8 @@
 [4299 block_ads=True] started
 [4299 block_ads=True] page loaded
 [4299 block_ads=True] result {"adScriptLoaded":false,"adRequests":0,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X","detail":{}}
+[8574 block_ads=False] started
+[8574 block_ads=False] page loaded
+[9167 block_ads=True] started
+[9167 block_ads=True] page loaded
+[9167 block_ads=True] result {"adScriptLoaded":false,"adRequests":0,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X","detail":{}}

@@ -1,1 +1,1 @@
-OK latest=v1.7.1 asset=yes
+OK secure connection works (GitHub replied 403)
