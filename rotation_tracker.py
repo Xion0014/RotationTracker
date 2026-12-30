@@ -1158,6 +1158,14 @@ def is_frozen():
     return bool(getattr(sys, "frozen", False)) or "__compiled__" in globals()
 
 
+def app_executable():
+    """The app's own exe. Nuitka's sys.executable isn't the exe the user started (and for its
+    single-file build it's a temporary copy), but sys.argv[0] is."""
+    if "__compiled__" in globals():
+        return os.path.abspath(sys.argv[0])
+    return sys.executable
+
+
 def mac_app_bundle():
     """Path of the running RotationTracker.app (…/X.app/Contents/MacOS/X), or None."""
     if not (IS_MAC and is_frozen()):
@@ -1229,7 +1237,7 @@ def install_update(release, progress=None):
     if mac_app_bundle():
         return install_update_mac(release, progress)
     if is_frozen():
-        target = sys.executable
+        target = app_executable()
         url = release["exe_url"]
         if not url:
             raise RuntimeError("This release has no RotationTracker.exe attached yet.")
@@ -1285,7 +1293,7 @@ def cleanup_old_version():
         if os.path.isdir(app + ".old"):
             shutil.rmtree(app + ".old", ignore_errors=True)
         return
-    path = (sys.executable if is_frozen() else os.path.abspath(__file__)) + ".old"
+    path = (app_executable() if is_frozen() else os.path.abspath(__file__)) + ".old"
     try:
         if os.path.exists(path):
             os.remove(path)
@@ -1570,7 +1578,7 @@ AD_CSS = ("ins.adsbygoogle, .adsbygoogle, iframe[src*='doubleclick'], iframe[src
 
 def self_command():
     """Command that starts this app again (the exe, or python + this script)."""
-    return [sys.executable] if is_frozen() else [sys.executable, os.path.abspath(__file__)]
+    return [app_executable()] if is_frozen() else [sys.executable, os.path.abspath(__file__)]
 
 
 def run_webview(url, parent, title):
@@ -3207,7 +3215,7 @@ class App(tk.Tk):
                 env["RT_BLOCK_ADS"] = "1"
             self.tool_procs[key] = subprocess.Popen(
                 self_command() + ["--webview", url, str(parent), f"{label} \u2014 {APP_NAME}"],
-                env=env, cwd=os.path.dirname(os.path.abspath(sys.executable)))
+                env=env, cwd=os.path.dirname(os.path.abspath(app_executable())))
             frame.msg.configure(fg=MUTED, text=f"Loading {label}\u2026" if WEBVIEW_EMBEDS else
                                 f"{label} is open in its own window.\nClose it there, then click its button "
                                 "to open it again.")
