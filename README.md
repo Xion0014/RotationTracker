@@ -8,7 +8,13 @@ Get it from the [latest release](https://github.com/Xion0014/RotationTracker/rel
 
 ### Windows
 
-Download **`RotationTracker.exe`** and run it.
+1. Download **`RotationTracker-windows.zip`**.
+2. Right-click it → **Extract All…**, and put the **RotationTracker** folder somewhere you'll keep it (for example Documents).
+3. Run **RotationTracker.exe** inside the folder. Right-click it → **Pin to taskbar** (or **Show more options → Pin to Start**) to open it quickly next time.
+
+Keep the files in the folder together: the app needs them. Updates replace the folder's contents for you.
+
+Already using the older single-file `RotationTracker.exe`? The app offers to move you to the folder version the next time it checks for updates. Antivirus programs flag the folder version far less often. (The single-file exe is still published for existing installs.)
 
 ### Mac
 
@@ -22,9 +28,11 @@ After that it opens normally. Works on both Apple-chip and Intel Macs. Keep it i
 
 Some antivirus programs, including Windows Security, sometimes flag small apps that aren't code-signed as **Trojan:Win32/Wacatac.B!ml** or similar. The `!ml` means it's a machine-learning guess, not a match with real malware. Rotation Tracker is open source and every exe on the Releases page is built by GitHub straight from the code in this repo (see the **Actions** tab).
 
-- To check your copy, compare its SHA-256 with the one shown next to the file on the Releases page (PowerShell: `Get-FileHash RotationTracker.exe`).
+- To check your copy, compare its SHA-256 with the one shown next to the file on the Releases page (PowerShell: `Get-FileHash RotationTracker-windows.zip`).
 - If it matches, you can allow it in **Windows Security → Virus & threat protection → Protection history**: open the Rotation Tracker item and choose **Allow on device**.
 - Reporting the false alarm to Microsoft at https://www.microsoft.com/en-us/wdsi/filesubmission (choose *Incorrectly detected as malware*) clears it for everyone, usually within a few days.
+
+Signed releases (through SignPath Foundation) are on the way; see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## Updates
 
@@ -71,7 +79,7 @@ The app has five tabs: **Tracker**, **Paste**, **Saved**, **Tools** and **Settin
 - The dropdown jumps to any turn; **Restart** goes back to the first.
 - **Team** (or `T`): every unit's awareness, weapon, cards and notes, plus Wonder's personas and skills.
 - **Info**: rotation details, notes and adjustments. It opens automatically when you load a new rotation.
-- **Updates** checks for a newer version.
+- **Updates** checks for a newer version. To stop the automatic check at startup, untick **Check for updates when the app starts** in **Settings**.
 - **On top** keeps the window above the game. **A− / A+** change the text size.
 - If you close the app mid-fight, it reopens on the same turn.
 
@@ -186,3 +194,7 @@ Any other line shows as a highlighted warning.
 ## Button names
 
 Badges show friendlier names: `Gd` → **Guard**, Kotone's `Ast` → **Go for Broke**. Add more in the `BTN_NAMES` and `CHAR_BTN_NAMES` lists near the top of `rotation_tracker.py`.
+
+## License and privacy
+
+Rotation Tracker is open source under the [MIT license](LICENSE). It sends nothing about you anywhere: it only asks GitHub for updates (you can turn that off in **Settings → Updates**) and loads LufelNet's pages when you open the **Tools** tab. Details are in the [code signing policy](CODE_SIGNING_POLICY.md#privacy-policy).
