@@ -62,7 +62,7 @@ The exe runs on its own, so you can move it anywhere or share it. Python is only
 
 ## Using it
 
-The app has four tabs: **Tracker**, **Paste**, **Saved** and **Settings**.
+The app has five tabs: **Tracker**, **Paste**, **Saved**, **Tools** and **Settings**.
 
 ### Tracker
 
@@ -94,6 +94,16 @@ Your saved rotations, newest first, with the type, boss and number of turns. The
 - **Show folder** opens the folder they're kept in. Each one is a normal `.txt` or `.json` file, so you can also share or back them up from there:
   - Windows: `%APPDATA%\RotationTracker\Saved rotations`
   - Mac: `~/Library/Application Support/RotationTracker/Saved rotations`
+
+### Tools
+
+LufelNet's **Defense Calculator** and **Critical Calculator**, without opening a web browser. Pick one at the top of the tab.
+
+- **Windows:** the calculator loads inside the Tools tab (it uses Microsoft Edge WebView2, which comes with Windows 10 and 11).
+- **Mac:** the calculator opens in the app's own window. Click its button again to reopen it after closing.
+- **Reload** reloads the page; **Open in browser** opens it in your normal browser instead.
+
+The calculators are made by LufelNet ([lufel.net](https://lufel.net)); the app just shows their pages.
 
 ### Settings: hotkeys that work in the game
 

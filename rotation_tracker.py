@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.7.0"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -1546,6 +1546,67 @@ class GlobalHotkeys:
             self.backend.stop()
 
 
+# ----------------------------------------------------------------------------
+# Tools tab: web calculators shown inside the app
+# ----------------------------------------------------------------------------
+TOOLS = [
+    ("defense", "Defense Calculator", "https://lufel.net/en/defense-calc/"),
+    ("critical", "Critical Calculator", "https://lufel.net/en/critical-calc/"),
+]
+TOOLS_CREDIT = "Calculators by LufelNet (lufel.net)"
+WEBVIEW_EMBEDS = sys.platform == "win32"       # on Windows the page sits inside the tab
+
+
+def self_command():
+    """Command that starts this app again (the exe, or python + this script)."""
+    return [sys.executable] if is_frozen() else [sys.executable, os.path.abspath(__file__)]
+
+
+def run_webview(url, parent, title):
+    """Companion mode: show one web page. On Windows, parent is the Tools tab's window handle and the
+    page is placed inside it; elsewhere it opens as the app's own window."""
+    import webview   # pywebview: Edge WebView2 on Windows, WebKit on a Mac
+    parent = int(parent or 0)
+    marker = f"RTWEB-{os.getpid()}"
+    win = webview.create_window(marker if parent else title, url, width=1000, height=760,
+                                frameless=bool(parent), easy_drag=False, background_color="#16181d")
+
+    def embed():
+        if not parent or sys.platform != "win32":
+            return
+        import ctypes
+        import time
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        u.FindWindowW.restype = wintypes.HWND
+        hwnd = None
+        for _ in range(200):                    # wait for the page window to exist
+            hwnd = u.FindWindowW(None, marker)
+            if hwnd:
+                break
+            time.sleep(0.05)
+        if not hwnd:
+            return
+        GWL_STYLE, WS_CHILD, WS_VISIBLE = -16, 0x40000000, 0x10000000
+        WS_POPUP, WS_CAPTION, WS_THICKFRAME, WS_SYSMENU = 0x80000000, 0x00C00000, 0x00040000, 0x00080000
+        style = u.GetWindowLongW(hwnd, GWL_STYLE)
+        style = (style & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU)) | WS_CHILD | WS_VISIBLE
+        u.SetWindowLongW(hwnd, GWL_STYLE, ctypes.c_long(style & 0xFFFFFFFF).value)
+        u.SetParent(hwnd, parent)
+        u.SetWindowTextW(hwnd, title)
+        rect, last = wintypes.RECT(), None
+        while u.IsWindow(parent):               # follow the tab's size; close when the app closes
+            u.GetClientRect(parent, ctypes.byref(rect))
+            size = (rect.right, rect.bottom)
+            if size != last:
+                u.MoveWindow(hwnd, 0, 0, size[0], size[1], True)
+                last = size
+            time.sleep(0.15)
+        win.destroy()
+
+    webview.start(embed, private_mode=False, storage_path=os.path.join(data_dir(), "web"))
+
+
 class FlatButton(tk.Label):
     """A colored button. macOS ignores colors on regular buttons, so draw our own there."""
 
@@ -1683,9 +1744,11 @@ class App(tk.Tk):
         self.paste_tab = tk.Frame(self.nb, bg=BG)
         self.saved_tab = tk.Frame(self.nb, bg=BG)
         self.settings_tab = tk.Frame(self.nb, bg=BG)
+        self.tools_tab = tk.Frame(self.nb, bg=BG)
         self.nb.add(self.tracker, text="  Tracker  ")
         self.nb.add(self.paste_tab, text="  Paste  ")
         self.nb.add(self.saved_tab, text="  Saved  ")
+        self.nb.add(self.tools_tab, text="  Tools  ")
         self.nb.add(self.settings_tab, text="  Settings  ")
         self.nb.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         root = self.tracker
@@ -1760,6 +1823,7 @@ class App(tk.Tk):
         self._build_paste_tab()
         self._build_saved_tab()
         self._build_settings_tab()
+        self._build_tools_tab()
 
     def _on_tracker(self):
         try:
@@ -1813,6 +1877,8 @@ class App(tk.Tk):
             self.refresh_saved()
         elif sel == str(self.paste_tab):
             self.paste_text.focus_set()
+        elif sel == str(self.tools_tab):
+            self._tools_shown()
         elif sel == str(self.tracker):
             self.focus_set()
 
@@ -2942,11 +3008,104 @@ class App(tk.Tk):
             {"next": self.next, "prev": self.prev, "restart": self.restart}.get(action, lambda: None)()
         self.after(40, self._poll_hotkeys)
 
+    # ---- Tools tab: Lufel's calculators inside the app ----
+    def _build_tools_tab(self):
+        t = self.tools_tab
+        self.tool_procs, self.tool_frames, self.tool_btns = {}, {}, {}
+        self.tool_current = None
+        top = tk.Frame(t, bg=BG)
+        top.pack(fill="x", padx=10, pady=(10, 6))
+        for key, label, url in TOOLS:
+            b = self._btn(top, label, lambda k=key: self.show_tool(k), size=11, pady=5)
+            b.pack(side="left", padx=(0, 6))
+            self.tool_btns[key] = b
+        self._btn(top, "Open in browser", self._tool_in_browser).pack(side="right")
+        self._btn(top, "Reload", self._tool_reload).pack(side="right", padx=(0, 6))
+        tk.Label(t, text=TOOLS_CREDIT + ("" if WEBVIEW_EMBEDS else "  \u00b7  opens in its own window"),
+                 bg=BG, fg=MUTED, font=self.f(9), anchor="w").pack(side="bottom", fill="x", padx=12, pady=(0, 6))
+        self.tool_body = tk.Frame(t, bg=BG)
+        self.tool_body.pack(fill="both", expand=True, padx=10, pady=(0, 6))
+        for key, label, url in TOOLS:
+            f = tk.Frame(self.tool_body, bg=PANEL)
+            msg = tk.Label(f, bg=PANEL, fg=MUTED, font=self.f(11), justify="center",
+                           text=f"Loading {label}\u2026" if WEBVIEW_EMBEDS else
+                           f"{label} opens in its own window.\nClick its button above to bring it back.")
+            msg.place(relx=0.5, rely=0.45, anchor="center")
+            f.msg = msg
+            self.tool_frames[key] = f
+        self.tool_hint = tk.Label(self.tool_body, bg=BG, fg=MUTED, font=self.f(11), justify="center",
+                                  text="Pick a calculator above.")
+        self.tool_hint.place(relx=0.5, rely=0.4, anchor="center")
+        try:
+            import webview  # noqa: F401
+            self.tools_ok = True
+        except Exception:
+            self.tools_ok = False
+
+    def _tools_shown(self):
+        if not self.tool_current:
+            self.show_tool(self.cfg.get("last_tool", TOOLS[0][0]))
+
+    def show_tool(self, key):
+        tool = next((t for t in TOOLS if t[0] == key), TOOLS[0])
+        key, label, url = tool
+        self.tool_current = key
+        self.cfg["last_tool"] = key
+        for k, b in self.tool_btns.items():
+            b.configure(bg=ACCENT if k == key else PANEL, fg="white" if k == key else FG)
+            if isinstance(b, FlatButton):
+                b._colors = (ACCENT if k == key else PANEL, "white" if k == key else FG, ACCENT, "white")
+        self.tool_hint.place_forget()
+        for k, f in self.tool_frames.items():
+            if k == key:
+                f.pack(fill="both", expand=True)
+            else:
+                f.pack_forget()
+        frame = self.tool_frames[key]
+        if not self.tools_ok:
+            frame.msg.configure(fg=NOTE_FG, text=f"The built-in web view isn't available here.\n"
+                                                 f"Use \u201cOpen in browser\u201d to open the {label}.")
+            return
+        proc = self.tool_procs.get(key)
+        if proc and proc.poll() is None:
+            return                       # already showing (or, on a Mac, its window is open)
+        self.update_idletasks()
+        parent = frame.winfo_id() if WEBVIEW_EMBEDS else 0
+        try:
+            self.tool_procs[key] = subprocess.Popen(
+                self_command() + ["--webview", url, str(parent), f"{label} \u2014 {APP_NAME}"],
+                env=clean_child_env(), cwd=os.path.dirname(os.path.abspath(sys.executable)))
+            frame.msg.configure(fg=MUTED, text=f"Loading {label}\u2026" if WEBVIEW_EMBEDS else
+                                f"{label} is open in its own window.\nClose it there, then click its button "
+                                "to open it again.")
+        except OSError as ex:
+            frame.msg.configure(fg=NOTE_FG, text=f"Couldn't open the {label}: {ex}")
+
+    def _tool_reload(self):
+        key = self.tool_current
+        if not key:
+            return
+        proc = self.tool_procs.pop(key, None)
+        if proc and proc.poll() is None:
+            proc.terminate()
+        self.after(300, lambda: self.show_tool(key))
+
+    def _tool_in_browser(self):
+        import webbrowser
+        key = self.tool_current or TOOLS[0][0]
+        webbrowser.open(next(t[2] for t in TOOLS if t[0] == key))
+
     def on_close(self):
         try:
             self.hotkeys.stop()
         except Exception:
             pass
+        for proc in getattr(self, "tool_procs", {}).values():
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+            except Exception:
+                pass
         self.cfg["geometry"] = self.geometry()
         save_cfg(self.cfg)
         self.destroy()
@@ -2959,17 +3118,27 @@ def main():
             ctypes.windll.shcore.SetProcessDpiAwareness(1)
         except Exception:
             pass
+    if len(sys.argv) > 2 and sys.argv[1] == "--webview":
+        run_webview(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else 0,
+                    sys.argv[4] if len(sys.argv) > 4 else APP_NAME)
+        return
     if len(sys.argv) > 2 and sys.argv[1] == "--selftest-network":
         # Used by the release build: can the packaged app reach GitHub over https?
         with open(sys.argv[2], "w", encoding="utf-8") as f:
             try:
                 rel = fetch_latest_release()
                 f.write(f"OK latest={rel['tag']} asset={'yes' if rel['exe_url'] else 'no'}\n")
+            except urllib.error.HTTPError as ex:
+                # GitHub answered (e.g. rate limit on shared build machines): the secure connection works
+                f.write(f"OK secure connection works (GitHub replied {ex.code})\n")
             except Exception as ex:
                 f.write(f"FAIL {ex}\n")
         return
     start = sys.argv[1] if len(sys.argv) > 1 else None
-    App(start).mainloop()
+    app = App(start)
+    if os.environ.get("RT_OPEN_TOOL"):           # used by the release tests
+        app.after(500, lambda: (app.nb.select(app.tools_tab), app.show_tool(os.environ["RT_OPEN_TOOL"])))
+    app.mainloop()
 
 
 if __name__ == "__main__":

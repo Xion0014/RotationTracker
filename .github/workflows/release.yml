@@ -51,7 +51,7 @@ jobs:
         # "machine learning" checks often flag any exe that uses it. Building our own avoids that.
         shell: bash
         run: |
-          python -m pip install --upgrade pip wheel setuptools certifi
+          python -m pip install --upgrade pip wheel setuptools certifi pywebview==6.2.1
           PYINSTALLER_COMPILE_BOOTLOADER=1 python -m pip install --no-binary pyinstaller --no-cache-dir pyinstaller
           python -c "import PyInstaller; print('PyInstaller', PyInstaller.__version__)"
       - name: Build exe
@@ -59,13 +59,39 @@ jobs:
         run: |
           python tools/make_version_file.py version.txt
           python -m PyInstaller --onefile --windowed --noupx --name RotationTracker \
-            --version-file version.txt rotation_tracker.py
+            --version-file version.txt --collect-all webview rotation_tracker.py
       - name: Check the exe can reach GitHub over https (needed for updates)
         shell: bash
         run: |
           ./dist/RotationTracker.exe --selftest-network net.txt
           cat net.txt
           grep -q "^OK" net.txt
+      - name: Screenshot the Tools tab (test branches)
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force test-results | Out-Null
+          $env:RT_OPEN_TOOL = "defense"
+          $p = Start-Process -FilePath "dist\RotationTracker.exe" -PassThru
+          Start-Sleep -Seconds 25
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("test-results\windows-tools.png")
+          Get-Process RotationTracker -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle | Format-Table | Out-String | Set-Content test-results\windows-tools.txt
+          Get-Process RotationTracker -ErrorAction SilentlyContinue | Stop-Process -Force
+      - name: Save test results to the test branch
+        if: always() && github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git add -f test-results
+          git commit -m "Windows test results" || exit 0
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
+            sleep 5
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -89,8 +115,9 @@ jobs:
           "$PYBIN/python3" -c "import sys, tkinter, platform; print(sys.version, tkinter.TkVersion, platform.machine())"
       - name: Build app
         run: |
-          python -m pip install --upgrade pyinstaller certifi
+          python -m pip install --upgrade pyinstaller certifi pywebview==6.2.1
           python -m PyInstaller --windowed --onedir --name RotationTracker --target-arch universal2 \
+            --collect-all webview \
             --osx-bundle-identifier io.github.xion0014.rotationtracker rotation_tracker.py
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${{ needs.check.outputs.version }}" \
             dist/RotationTracker.app/Contents/Info.plist
@@ -98,8 +125,11 @@ jobs:
           file dist/RotationTracker.app/Contents/MacOS/RotationTracker
       - name: Check the app can reach GitHub over https (needed for updates)
         run: |
-          dist/RotationTracker.app/Contents/MacOS/RotationTracker --selftest-network net.txt
-          cat net.txt
+          mkdir -p test-results
+          dist/RotationTracker.app/Contents/MacOS/RotationTracker --selftest-network net.txt \
+            > test-results/mac-net-output.txt 2>&1 || echo "exit code $?" >> test-results/mac-net-output.txt
+          cp net.txt test-results/mac-net.txt 2>/dev/null || echo "(no net.txt written)" > test-results/mac-net.txt
+          cat test-results/mac-net.txt test-results/mac-net-output.txt
           grep -q "^OK" net.txt
       - name: Smoke test (open the app and take a screenshot)
         run: |
@@ -119,6 +149,15 @@ jobs:
           codesign --verify --deep --strict dist/RotationTracker.app >> test-results/mac-info.txt 2>&1 \
             && echo "codesign OK" >> test-results/mac-info.txt
           echo "FAILED=${FAILED:-0}" >> "$GITHUB_ENV"
+      - name: Screenshot the calculator window (test branches)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          mkdir -p test-results
+          RT_OPEN_TOOL=critical dist/RotationTracker.app/Contents/MacOS/RotationTracker > test-results/mac-tools-output.txt 2>&1 &
+          sleep 25
+          screencapture -x test-results/mac-tools.png || true
+          pgrep -fl RotationTracker > test-results/mac-tools-procs.txt || true
+          pkill -f RotationTracker || true
       - name: Zip app
         run: ditto -c -k --keepParent dist/RotationTracker.app RotationTracker-mac.zip
       - name: Test the Mac updater (swap an installed copy for the new zip)
@@ -149,7 +188,7 @@ jobs:
         if: always() && github.ref != 'refs/heads/main'
         run: |
           git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
-          git add -f test-results
+          mkdir -p test-results; git add -f test-results
           git commit -m "Mac test results" || exit 0
           for i in 1 2 3 4 5; do
             git pull --rebase origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
