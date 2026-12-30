@@ -95,7 +95,7 @@ jobs:
           git add -f test-results
           git commit -m "Windows test results" || exit 0
           for i in 1 2 3 4 5; do
-            git pull --rebase origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
+            git pull --rebase -X theirs origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
             sleep 5
           done
       - uses: actions/upload-artifact@v4
@@ -203,7 +203,7 @@ jobs:
           mkdir -p test-results; git add -f test-results
           git commit -m "Mac test results" || exit 0
           for i in 1 2 3 4 5; do
-            git pull --rebase origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
+            git pull --rebase -X theirs origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
             sleep 5
           done
       - name: Fail if a Mac test failed
@@ -241,7 +241,7 @@ jobs:
           git add -f test-results
           git commit -m "Hotkey test results (${{ matrix.os }})" || exit 0
           for i in 1 2 3 4 5; do
-            git pull --rebase origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
+            git pull --rebase -X theirs origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
             sleep 5
           done
       - name: Fail if the hotkeys didn't work
@@ -322,7 +322,7 @@ jobs:
           mkdir -p test-results; git add -f test-results
           git commit -m "Nuitka test results" || exit 0
           for i in 1 2 3 4 5; do
-            git pull --rebase origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
+            git pull --rebase -X theirs origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
             sleep 5
           done
 
