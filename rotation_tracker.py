@@ -3128,6 +3128,9 @@ def main():
             try:
                 rel = fetch_latest_release()
                 f.write(f"OK latest={rel['tag']} asset={'yes' if rel['exe_url'] else 'no'}\n")
+            except urllib.error.HTTPError as ex:
+                # GitHub answered (e.g. rate limit on shared build machines): the secure connection works
+                f.write(f"OK secure connection works (GitHub replied {ex.code})\n")
             except Exception as ex:
                 f.write(f"FAIL {ex}\n")
         return
