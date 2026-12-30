@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -452,6 +452,8 @@ CHAR_ALIASES = {"LIZ": "ELIZABETH", "LIZZ": "ELIZABETH", "LIZZY": "ELIZABETH", "
                 "ELIZ": "ELIZABETH", "ELIZA": "ELIZABETH", "BETH": "ELIZABETH"}
 # Characters with a color of their own (everyone else gets one from CHAR_PALETTE)
 FIXED_CHAR_COLORS = {"ELIZABETH": "#818cf8"}
+# palette colors too close to a fixed color, skipped for others when that character is in the rotation
+FIXED_COLOR_CLASHES = {"ELIZABETH": {"#c4b5fd"}}
 
 
 def canonical_char(name):
@@ -499,6 +501,46 @@ def split_persona(words, declared=()):
     return "", 0
 
 
+# Moves only one character has: a line that's just "VoA" is Yui's
+EXCLUSIVE_MOVES = {"VOA": "YUI"}
+
+# Elements, shown as colored tags for the characters who pick one (Elizabeth, the Twins)
+ELEMENT_CHARS = {"ELIZABETH", "TWINS"}
+ELEMENTS = {  # name: (tag color, text color)
+    "Phys": ("#a3a3a3", "#111"), "Gun": ("#78716c", "white"), "Fire": ("#ef4444", "white"),
+    "Ice": ("#38bdf8", "#082f49"), "Elec": ("#facc15", "#422006"), "Wind": ("#22c55e", "white"),
+    "Psy": ("#ec4899", "white"), "Nuke": ("#14b8a6", "white"), "Bless": ("#fde68a", "#422006"),
+    "Curse": ("#7e22ce", "white"), "Almighty": ("#e5e7eb", "#111"),
+}
+_ELEMENT_WORDS = {"PHYS": "Phys", "PHYSICAL": "Phys", "GUN": "Gun", "FIRE": "Fire", "AGI": "Fire",
+                  "ICE": "Ice", "BUFU": "Ice", "ELEC": "Elec", "ELECTRIC": "Elec", "ZIO": "Elec",
+                  "WIND": "Wind", "GARU": "Wind", "PSY": "Psy", "PSI": "Psy", "PSIO": "Psy",
+                  "NUKE": "Nuke", "FREI": "Nuke", "BLESS": "Bless", "KOU": "Bless", "HAMA": "Bless",
+                  "CURSE": "Curse", "EIHA": "Curse", "MUDO": "Curse", "ALMIGHTY": "Almighty"}
+# one-letter forms used in pairs like B/C, F/I, P/N
+_ELEMENT_LETTERS = {"F": "Fire", "I": "Ice", "E": "Elec", "W": "Wind", "P": "Psy", "N": "Nuke",
+                    "B": "Bless", "C": "Curse"}
+
+
+def split_elements(detail):
+    """'B/C Wind (boss)' -> ([['Bless', 'Curse'], ['Wind']], '(boss)'): element tags first, then the rest."""
+    groups, words = [], detail.split()
+    while words:
+        parts = words[0].strip(",;").split("/")
+        names = []
+        for part in parts:
+            k = re.sub(r"[^A-Za-z]", "", part).upper()
+            name = _ELEMENT_WORDS.get(k) or (_ELEMENT_LETTERS.get(k) if len(parts) > 1 else None)
+            if not name:
+                break
+            names.append(name)
+        if not names or len(names) != len(parts):
+            break
+        groups.append(names)
+        words.pop(0)
+    return groups, " ".join(words)
+
+
 def normalize_chars(rot):
     """'LIZ: S1', units named 'Liz', JSON 'char': 'Liz' -> ELIZABETH."""
     for t in rot["turns"]:
@@ -507,6 +549,10 @@ def normalize_chars(rot):
                 c = canonical_char(a["char"])
                 if c != a["char"]:
                     a["char"] = c
+            elif not a.get("btn") and a["kind"] in ("action", "note"):
+                first = re.sub(r"[^A-Z]", "", a["detail"].split()[0].upper()) if a["detail"].split() else ""
+                if first in EXCLUSIVE_MOVES:                 # "VoA" -> YUI  VoA
+                    a.update(char=EXCLUSIVE_MOVES[first], kind="action")
     for u in rot.get("units") or []:
         c = canonical_char(u["name"])
         if c != u["name"]:
@@ -2285,13 +2331,15 @@ class App(tk.Tk):
         n = 0
         names = [u["name"].upper() for u in rot.get("units", [])] + \
                 [a["char"].upper() for t in rot["turns"] for a in t["actions"] if a["char"]]
+        avoid = set().union(*[FIXED_COLOR_CLASHES.get(c, set()) for c in set(names)])
+        palette = [col for col in CHAR_PALETTE if col not in avoid]
         for c in names:
             if c in self.char_colors:
                 continue
             if c in FIXED_CHAR_COLORS:
                 self.char_colors[c] = FIXED_CHAR_COLORS[c]
             else:
-                self.char_colors[c] = CHAR_PALETTE[n % len(CHAR_PALETTE)]
+                self.char_colors[c] = palette[n % len(palette)]
                 n += 1
         positions = self.cfg.get("positions", {})
         self.idx = positions.get(self.path, 0) if resume else 0
@@ -2418,6 +2466,16 @@ class App(tk.Tk):
 
             extra = 260 + persona_w
             detail = a["detail"]
+            if a["char"].upper() in ELEMENT_CHARS and detail:
+                groups, detail = split_elements(detail)
+                for names in groups:
+                    pill = tk.Frame(card, bg=cbg)
+                    pill.pack(side="left", padx=(0, 8))
+                    for name in names:
+                        bgc, fgc = ELEMENTS[name]
+                        tk.Label(pill, text=name, bg=bgc, fg=fgc, font=self.f(11, "bold"),
+                                 padx=7, pady=2).pack(side="left")
+                    extra += 70 * len(names)
             if a["alt"]:
                 tk.Label(card, text="ALT", bg="#4c3a66", fg="#e9d5ff", font=self.f(9, "bold"),
                          padx=6).pack(side="left", padx=(0, 8))

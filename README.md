@@ -141,6 +141,8 @@ B1 (82) Miku S3, Twins S2, Dio Cohesion, Kotone GFBx2, Dio HL, S2, S2
 - Persona names count as Wonder, so you don't need to write `Wonder` every time: `Janosik Taru` shows as **WONDER [Janosik] Taru**, with the persona in its own colored tag. This works for personas listed in the rotation (including short forms like `Dio` for `Dion`) and for every persona Wonder can use even when the rotation doesn't list them (`Jano` → Janosik, `Jiko` → Jikokuten, `Pyro Jack`, `Qing Long`, and so on). A capitalised name the app doesn't know yet, followed by HL or a move, is also taken as Wonder's persona (`Nian Sig`), while one followed by S1/S2/S3 still goes to the previous character (`Double S3`).
 - A bare skill like `S2` goes to the last character who acted (skipping Wonder's HL).
 - Short names count as the character: `Liz`, `Eliza` or `Beth` is **Elizabeth** (shown in her own color).
+- Elizabeth's and the Twins' elements show as colored tags: `Liz B/C Wind` shows Bless/Curse and Wind, `Twins F/I HL` shows Fire/Ice.
+- `VoA` on its own is Yui's.
 - Miku's songs count as Miku: `Heaven 2` is her S2 with Heaven, `Fire S1` her S1 with Play-With-Fire.
 - `F/I HL` and `P/N HL` count as Twins.
 - `Action 19 - T4: ...` works as well as `T4 (19) ...`.
