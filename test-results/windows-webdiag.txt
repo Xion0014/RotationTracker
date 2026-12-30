@@ -1,0 +1,14 @@
+[8256 block_ads=False] started
+[8256 block_ads=False] import clr_loader: ok
+[8256 block_ads=False] import pythonnet: ok
+[8256 block_ads=False] import clr: ok
+[8256 block_ads=False] import webview.platforms.winforms: ok
+[8256 block_ads=False] page loaded
+[10144 block_ads=True] started
+[10144 block_ads=True] import clr_loader: ok
+[10144 block_ads=True] import pythonnet: ok
+[10144 block_ads=True] import clr: ok
+[10144 block_ads=True] import webview.platforms.winforms: ok
+[10144 block_ads=True] windows ad blocker: on
+[10144 block_ads=True] page loaded
+[10144 block_ads=True] result {"adScriptLoaded":false,"adRequests":11,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X","detail":{"securepubads.g.doubleclick.net status=0 no-data":1,"gum.criteo.com status=0 no-data":1,"match.adsrvr.org status=0 no-data":2,"c.amazon-adsystem.com status=0 no-data":1,"ad.doubleclick.net status=0 no-data":2,"ib.adnxs.com status=0 no-data":2,"us-u.openx.net status=0 no-data":1,"image6.pubmatic.com status=0 no-data":1}}
