@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "windows-folder": the GitHub artifact is a zip that holds
+     RotationTracker-windows.zip, which holds the RotationTracker folder. Sign only our own exe. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <zip-file path="RotationTracker-windows.zip">
+      <pe-file path="RotationTracker/RotationTracker.exe">
+        <authenticode-sign/>
+      </pe-file>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>

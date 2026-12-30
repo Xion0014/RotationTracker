@@ -31,8 +31,8 @@ def clean_child_env():
 
 def _restart_clean_if_needed():
     # Only the single-file exe unpacks to a temp folder (the Mac .app doesn't)
-    if not getattr(sys, "frozen", False) or os.environ.get("RT_CLEAN_START") or sys.platform == "darwin":
-        return
+    if not hasattr(sys, "_MEIPASS") or os.environ.get("RT_CLEAN_START") or sys.platform == "darwin":
+        return                   # only PyInstaller's single-file exe unpacks to a temp folder
     home = getattr(sys, "_MEIPASS", "")
     marker = os.path.join(home, ".rt_owner")
     reused = False
@@ -76,9 +76,10 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.8.0"
 GITHUB_REPO = "Xion0014/RotationTracker"
-EXE_ASSET = "RotationTracker.exe"          # Windows release file
+EXE_ASSET = "RotationTracker.exe"          # Windows single-file release (older installs)
+WIN_ZIP_ASSET = "RotationTracker-windows.zip"  # Windows folder release (zipped RotationTracker folder)
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
 IS_MAC = sys.platform == "darwin"
 UI_FONT = "Helvetica Neue" if IS_MAC else "Segoe UI"
@@ -1145,16 +1146,38 @@ def fetch_latest_release():
     """Returns {version, tag, notes, exe_url, page} for the newest release."""
     with _http_get(f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest") as r:
         data = json.loads(r.read().decode("utf-8"))
-    want = MAC_ASSET if IS_MAC else EXE_ASSET
-    exe_url = next((a["browser_download_url"] for a in data.get("assets", [])
-                    if a.get("name", "").lower() == want.lower()), None)
+    assets = {a.get("name", "").lower(): a["browser_download_url"] for a in data.get("assets", [])}
+    kind = install_kind()
+    want = {"mac-app": MAC_ASSET, "windows-folder": WIN_ZIP_ASSET}.get(kind, EXE_ASSET)
     tag = data.get("tag_name", "")
     return {"version": tag.lstrip("vV"), "tag": tag, "notes": (data.get("body") or "").strip(),
-            "exe_url": exe_url, "page": data.get("html_url", "")}
+            "exe_url": assets.get(want.lower()), "zip_url": assets.get(WIN_ZIP_ASSET.lower()),
+            "page": data.get("html_url", "")}
 
 
 def is_frozen():
-    return bool(getattr(sys, "frozen", False))
+    """Running as the packaged app (PyInstaller or Nuitka), not as a .py script."""
+    return bool(getattr(sys, "frozen", False)) or "__compiled__" in globals()
+
+
+def install_kind():
+    """How this copy is installed: 'mac-app', 'windows-folder' (the exe and its files in a folder),
+    'windows-single' (one self-unpacking exe) or 'script' (running the .py)."""
+    if not is_frozen():
+        return "script"
+    if IS_MAC:
+        return "mac-app"
+    if "__compiled__" in globals() and not hasattr(sys, "_MEIPASS"):
+        return "windows-folder"
+    return "windows-single"
+
+
+def app_executable():
+    """The app's own exe. Nuitka's sys.executable isn't the exe the user started (and for its
+    single-file build it's a temporary copy), but sys.argv[0] is."""
+    if "__compiled__" in globals():
+        return os.path.abspath(sys.argv[0])
+    return sys.executable
 
 
 def mac_app_bundle():
@@ -1222,13 +1245,109 @@ def install_update_mac(release, progress=None):
     return ["/usr/bin/open", "-n", app, "--args"]
 
 
+def _extract_folder_release(url, work, progress=None):
+    """Download the Windows zip into work and return the folder that holds RotationTracker.exe."""
+    import zipfile
+    zpath = os.path.join(work, WIN_ZIP_ASSET)
+    _download(url, zpath, progress)
+    out = os.path.join(work, "files")
+    with zipfile.ZipFile(zpath) as z:
+        for name in z.namelist():                     # never write outside the folder
+            target = os.path.normpath(os.path.join(out, name))
+            if not target.startswith(os.path.normpath(out) + os.sep) and target != os.path.normpath(out):
+                raise RuntimeError("The download has an unexpected layout.")
+        z.extractall(out)
+    os.remove(zpath)
+    for root, _dirs, files in os.walk(out):
+        if "RotationTracker.exe" in files:
+            exe = os.path.join(root, "RotationTracker.exe")
+            with open(exe, "rb") as f:
+                if f.read(2) != b"MZ":
+                    raise RuntimeError("The downloaded file doesn't look like a valid exe.")
+            return root
+    raise RuntimeError("The download doesn't contain RotationTracker.exe.")
+
+
+def install_update_folder(release, progress=None):
+    """Update a folder install in place. Windows lets running files be renamed (not overwritten), so
+    each old file is renamed to *.rtold and the new one moved in; anything that fails is put back."""
+    import shutil
+    import tempfile
+    if not release["exe_url"]:
+        raise RuntimeError("This release has no Windows folder version attached yet.")
+    app_dir = os.path.dirname(app_executable())
+    work = tempfile.mkdtemp(prefix=".rt-update-", dir=app_dir)
+    moved = []                                          # (dest, backup or None)
+    try:
+        new_root = _extract_folder_release(release["exe_url"], work, progress)
+        for root, _dirs, files in os.walk(new_root):
+            for name in files:
+                src = os.path.join(root, name)
+                dest = os.path.join(app_dir, os.path.relpath(src, new_root))
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                backup = None
+                if os.path.exists(dest):
+                    backup = dest + ".rtold"
+                    if os.path.exists(backup):
+                        os.remove(backup)
+                    os.replace(dest, backup)
+                moved.append((dest, backup))
+                os.replace(src, dest)
+    except Exception:
+        for dest, backup in reversed(moved):            # put everything back
+            try:
+                if backup:
+                    os.replace(backup, dest)              # the old file over the new one
+                elif os.path.exists(dest):
+                    os.remove(dest)                       # a file the old version didn't have
+            except OSError:
+                pass
+        raise
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return [app_executable()]
+
+
+def migrate_to_folder(release, progress=None):
+    """One-time move from the single-file exe to the folder version, next to the current exe.
+    Returns (command to start the new version, folder it's in)."""
+    import shutil
+    import tempfile
+    if not release.get("zip_url"):
+        raise RuntimeError("This release has no Windows folder version attached yet.")
+    here = os.path.dirname(app_executable())
+    target = os.path.join(here, "RotationTracker")
+    n = 2
+    while os.path.exists(target) and not os.path.isfile(os.path.join(target, "RotationTracker.exe")):
+        target = os.path.join(here, f"RotationTracker {n}")
+        n += 1
+    work = tempfile.mkdtemp(prefix=".rt-update-", dir=here)
+    try:
+        new_root = _extract_folder_release(release["zip_url"], work, progress)
+        if os.path.exists(target):
+            shutil.rmtree(target)                       # an earlier move that didn't finish
+        shutil.move(new_root, target)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    old = app_executable()
+    try:                                                # the running exe can be renamed, then removed later
+        if os.path.exists(old + ".old"):
+            os.remove(old + ".old")
+        os.replace(old, old + ".old")
+    except OSError:
+        pass
+    return [os.path.join(target, "RotationTracker.exe")], target
+
+
 def install_update(release, progress=None):
     """Download the new version next to the current one and swap it in.
     Returns the command that starts the new version."""
     if mac_app_bundle():
         return install_update_mac(release, progress)
+    if install_kind() == "windows-folder":
+        return install_update_folder(release, progress)
     if is_frozen():
-        target = sys.executable
+        target = app_executable()
         url = release["exe_url"]
         if not url:
             raise RuntimeError("This release has no RotationTracker.exe attached yet.")
@@ -1274,7 +1393,8 @@ def blocked_by_antivirus(err):
         return False
     text = str(err).lower()
     return (getattr(err, "winerror", None) in (225, 226) or "virus" in text
-            or (sys.platform == "win32" and err.errno in (2, 13, 22) and ".new" in text))
+            or (sys.platform == "win32" and err.errno in (2, 13, 22)
+                and any(k in text for k in (".new", ".rtold", ".rt-update-"))))
 
 
 def cleanup_old_version():
@@ -1284,7 +1404,27 @@ def cleanup_old_version():
         if os.path.isdir(app + ".old"):
             shutil.rmtree(app + ".old", ignore_errors=True)
         return
-    path = (sys.executable if is_frozen() else os.path.abspath(__file__)) + ".old"
+    if install_kind() == "windows-folder":
+        import shutil
+        app_dir = os.path.dirname(app_executable())
+        for root, dirs, files in os.walk(app_dir):
+            for d in [d for d in dirs if d.startswith(".rt-update-")]:
+                shutil.rmtree(os.path.join(root, d), ignore_errors=True)
+            for f in files:
+                if f.endswith(".rtold"):
+                    try:
+                        os.remove(os.path.join(root, f))
+                    except OSError:
+                        pass
+        # the single-file exe this folder was moved from
+        try:
+            old = os.path.join(os.path.dirname(app_dir), "RotationTracker.exe.old")
+            if os.path.isfile(old):
+                os.remove(old)
+        except OSError:
+            pass
+        return
+    path = (app_executable() if is_frozen() else os.path.abspath(__file__)) + ".old"
     try:
         if os.path.exists(path):
             os.remove(path)
@@ -1569,7 +1709,7 @@ AD_CSS = ("ins.adsbygoogle, .adsbygoogle, iframe[src*='doubleclick'], iframe[src
 
 def self_command():
     """Command that starts this app again (the exe, or python + this script)."""
-    return [sys.executable] if is_frozen() else [sys.executable, os.path.abspath(__file__)]
+    return [app_executable()] if is_frozen() else [sys.executable, os.path.abspath(__file__)]
 
 
 def run_webview(url, parent, title):
@@ -1626,6 +1766,15 @@ def run_webview(url, parent, title):
                 pass
 
     diag_note("started")
+    if diag_path and sys.platform == "win32":
+        # find out exactly what fails if pywebview can't load its Windows parts
+        import traceback
+        for mod in ("clr_loader", "pythonnet", "clr", "webview.platforms.winforms"):
+            try:
+                __import__(mod)
+                diag_note(f"import {mod}: ok")
+            except BaseException:
+                diag_note(f"import {mod}: FAILED\n" + traceback.format_exc())
     if block and sys.platform == "win32":
         diag_note("windows ad blocker: " + _windows_block_ads())
 
@@ -2863,6 +3012,11 @@ class App(tk.Tk):
                     webbrowser.open(f"https://github.com/{GITHUB_REPO}/releases/latest")
                 return
             newer = _ver_tuple(rel["version"]) > _ver_tuple(APP_VERSION)
+            # single-file installs: offer the one-time move to the folder version (it's the latest too)
+            if install_kind() == "windows-single" and rel.get("zip_url") and \
+                    (manual or self.cfg.get("skip_migrate") != rel["version"]):
+                if self.prompt_migrate(rel, manual):
+                    return
             if not newer:
                 if manual:
                     messagebox.showinfo(APP_NAME, f"You're on the latest version (v{APP_VERSION}).")
@@ -2894,7 +3048,23 @@ class App(tk.Tk):
             self.cfg["skip_version"] = rel["version"]   # don't nag again for this version
             save_cfg(self.cfg)
 
-    def do_update(self, rel):
+    def prompt_migrate(self, rel, manual):
+        """Returns True if the move was started."""
+        msg = ("Rotation Tracker now comes as a folder instead of a single file. Antivirus programs "
+               "flag the folder version far less often.\n\n"
+               f"Move to it now? It installs version {rel['version']} in a new folder named "
+               "\u201cRotationTracker\u201d next to this file and opens from there. Your settings and "
+               "saved rotations stay as they are.\n\nAfterwards, start the app from "
+               "RotationTracker\\RotationTracker.exe (you can pin it to the taskbar).")
+        if messagebox.askyesno(APP_NAME, msg, parent=self):
+            self.do_update(rel, migrate=True)
+            return True
+        if not manual:
+            self.cfg["skip_migrate"] = rel["version"]
+            save_cfg(self.cfg)
+        return False
+
+    def do_update(self, rel, migrate=False):
         win = tk.Toplevel(self)
         win.title("Updating…")
         win.configure(bg=BG)
@@ -2933,8 +3103,14 @@ class App(tk.Tk):
                     import webbrowser
                     webbrowser.open(rel["page"] or f"https://github.com/{GITHUB_REPO}/releases/latest")
                 return
+            if migrate:
+                cmd, folder = cmd
+                messagebox.showinfo(APP_NAME, f"Rotation Tracker is now in this folder:\n\n{folder}\n\n"
+                                              "Start it from RotationTracker.exe in that folder from now on. "
+                                              "It will open now.", parent=self)
             self.cfg["geometry"] = self.geometry()
             self.cfg.pop("skip_version", None)
+            self.cfg.pop("skip_migrate", None)
             save_cfg(self.cfg)
             try:
                 # Clean environment so the new version unpacks into its own temp folder
@@ -2945,7 +3121,8 @@ class App(tk.Tk):
                                               f"again.\n\n({e})")
             self.destroy()
 
-        self._in_background(lambda: install_update(rel, progress), done)
+        work = (lambda: migrate_to_folder(rel, progress)) if migrate else (lambda: install_update(rel, progress))
+        self._in_background(work, done)
 
     # ---- Settings tab: global hotkeys ----
     def _hk_cfg(self):
@@ -2999,6 +3176,14 @@ class App(tk.Tk):
                                 "the game doesn't use.\n") +
                              "• If a key doesn't work, another app may already use it. Pick another one.")
         tips.pack(fill="x", pady=(14, 0))
+
+        tk.Label(box, text="Updates", bg=BG, fg=FG, font=self.f(16, "bold"), anchor="w").pack(fill="x", pady=(22, 0))
+        self.auto_update_var = tk.BooleanVar(value=bool(self.cfg.get("auto_update_check", True)))
+        tk.Checkbutton(box, text="Check for updates when the app starts", variable=self.auto_update_var,
+                       command=lambda: (self.cfg.__setitem__("auto_update_check", bool(self.auto_update_var.get())),
+                                        save_cfg(self.cfg)),
+                       bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG, activeforeground=FG,
+                       font=self.f(11, "bold"), anchor="w").pack(fill="x", pady=(4, 0))
 
         tk.Label(box, text="Tools", bg=BG, fg=FG, font=self.f(16, "bold"), anchor="w").pack(fill="x", pady=(22, 0))
         self.block_ads_var = tk.BooleanVar(value=bool(self.cfg.get("block_ads")))
@@ -3206,7 +3391,7 @@ class App(tk.Tk):
                 env["RT_BLOCK_ADS"] = "1"
             self.tool_procs[key] = subprocess.Popen(
                 self_command() + ["--webview", url, str(parent), f"{label} \u2014 {APP_NAME}"],
-                env=env, cwd=os.path.dirname(os.path.abspath(sys.executable)))
+                env=env, cwd=os.path.dirname(os.path.abspath(app_executable())))
             frame.msg.configure(fg=MUTED, text=f"Loading {label}\u2026" if WEBVIEW_EMBEDS else
                                 f"{label} is open in its own window.\nClose it there, then click its button "
                                 "to open it again.")
@@ -3262,8 +3447,35 @@ def main():
         except Exception:
             pass
     if len(sys.argv) > 2 and sys.argv[1] == "--webview":
-        run_webview(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else 0,
-                    sys.argv[4] if len(sys.argv) > 4 else APP_NAME)
+        try:
+            run_webview(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else 0,
+                        sys.argv[4] if len(sys.argv) > 4 else APP_NAME)
+        except BaseException:
+            # keep a record: the calculator window has no console to show errors in
+            import traceback
+            text = traceback.format_exc()
+            for path in (os.environ.get("RT_WEB_DIAG"), os.path.join(data_dir(), "calculator-error.log")):
+                if path:
+                    try:
+                        os.makedirs(os.path.dirname(path), exist_ok=True)
+                        with open(path, "a", encoding="utf-8") as f:
+                            f.write(text + "\n")
+                    except OSError:
+                        pass
+            raise
+        return
+    if len(sys.argv) > 3 and sys.argv[1] == "--selftest-update":
+        # Used by the release build: can this running folder install update itself from a zip?
+        with open(sys.argv[3], "w", encoding="utf-8") as f:
+            try:
+                zip_url = "file:///" + os.path.abspath(sys.argv[2]).replace("\\", "/").lstrip("/")
+                cmd = install_update({"exe_url": zip_url, "zip_url": zip_url, "version": "test", "tag": "test"})
+                app_dir = os.path.dirname(app_executable())
+                backups = sum(n.endswith(".rtold") for _r, _d, fs in os.walk(app_dir) for n in fs)
+                f.write(f"OK kind={install_kind()} restart={cmd} replaced_while_running={backups}\n")
+            except Exception as ex:
+                import traceback
+                f.write(f"FAIL {ex}\n{traceback.format_exc()}")
         return
     if len(sys.argv) > 2 and sys.argv[1] == "--selftest-network":
         # Used by the release build: can the packaged app reach GitHub over https?
