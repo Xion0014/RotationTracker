@@ -1,6 +1,0 @@
-[6524 block_ads=False] started; WEBVIEW2 args set: False
-[6524 block_ads=False] page loaded
-[6524 block_ads=False] result {"adScriptLoaded":false,"adRequests":23,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X"}
-[6452 block_ads=True] started; WEBVIEW2 args set: True
-[6452 block_ads=True] page loaded
-[6452 block_ads=True] result {"adScriptLoaded":false,"adRequests":11,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X"}

@@ -1649,12 +1649,14 @@ def run_webview(url, parent, title):
                 _time.sleep(12)
                 js = ("(function(){var hosts=" + json.dumps(AD_HOSTS) + ";"
                       "var res=performance.getEntriesByType('resource').map(function(e){return e.name;});"
-                      "var ads=res.filter(function(u){return hosts.some(function(h){return u.indexOf(h)>=0;});});"
+                      "var ents=performance.getEntriesByType('resource').filter(function(e){return hosts.some(function(h){return e.name.indexOf(h)>=0;});});"
+                      "var by={};ents.forEach(function(e){var h=e.name.split('/')[2];var k=h+' status='+(e.responseStatus||0)+(e.transferSize>0?' got-data':' no-data');by[k]=(by[k]||0)+1;});"
+                      "var ads=ents.map(function(e){return e.name;});"
                       "var slots=[].slice.call(document.querySelectorAll('ins.adsbygoogle,iframe[id^=google_ads]'));"
                       "var shown=slots.filter(function(e){return e.offsetHeight>0;}).length;"
                       "return JSON.stringify({adScriptLoaded: !!(window.adsbygoogle && window.adsbygoogle.loaded),"
                       "adRequests: ads.length, adSlots: slots.length, adSlotsShown: shown,"
-                      "title: document.title});})()")
+                      "title: document.title, detail: by});})()")
                 try:
                     out = win.evaluate_js(js)
                 except Exception as ex:
