@@ -31,8 +31,8 @@ def clean_child_env():
 
 def _restart_clean_if_needed():
     # Only the single-file exe unpacks to a temp folder (the Mac .app doesn't)
-    if not getattr(sys, "frozen", False) or os.environ.get("RT_CLEAN_START") or sys.platform == "darwin":
-        return
+    if not hasattr(sys, "_MEIPASS") or os.environ.get("RT_CLEAN_START") or sys.platform == "darwin":
+        return                   # only PyInstaller's single-file exe unpacks to a temp folder
     home = getattr(sys, "_MEIPASS", "")
     marker = os.path.join(home, ".rt_owner")
     reused = False
@@ -1154,7 +1154,8 @@ def fetch_latest_release():
 
 
 def is_frozen():
-    return bool(getattr(sys, "frozen", False))
+    """Running as the packaged app (PyInstaller or Nuitka), not as a .py script."""
+    return bool(getattr(sys, "frozen", False)) or "__compiled__" in globals()
 
 
 def mac_app_bundle():
