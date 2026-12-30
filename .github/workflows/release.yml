@@ -293,12 +293,14 @@ jobs:
         run: |
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $env:RT_OPEN_TOOL = "defense"
+          $env:RT_WEB_DIAG = "$PWD\test-results\nuitka-webdiag.txt"
           Start-Process -FilePath "nk-folder\rotation_tracker.dist\RotationTracker.exe" | Out-Null
           Start-Sleep -Seconds 30
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("test-results\nuitka-tools.png")
+          Copy-Item "$env:APPDATA\RotationTracker\calculator-error.log" test-results\ -ErrorAction SilentlyContinue
           Get-Process RotationTracker -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Publish the test pre-release
         env:
