@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "D:\a\RotationTracker\RotationTracker\nk-folder\rotation_tracker.dist\rotation_tracker.py", line 3284, in main
+  File "D:\a\RotationTracker\RotationTracker\nk-folder\rotation_tracker.dist\rotation_tracker.py", line 1688, in run_webview
+  File "D:\a\RotationTracker\RotationTracker\nk-folder\rotation_tracker.dist\webview\__init__.py", line 248, in start
+  File "D:\a\RotationTracker\RotationTracker\nk-folder\rotation_tracker.dist\webview\guilib.py", line 135, in initialize
+webview.errors.WebViewException: You must have pythonnet installed in order to use pywebview.
+

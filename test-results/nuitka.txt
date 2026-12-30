@@ -1,0 +1,4 @@
+nk-folder/rotation_tracker.dist/RotationTracker.exe: OK latest=v1.7.1 asset=yes
+nk-onefile/RotationTracker.exe: OK latest=v1.7.1 asset=yes
+-rw-r--r-- 1 runneradmin 197121 15560682 Dec 30 21:56 RotationTracker-nuitka-folder.zip
+-rwxr-xr-x 1 runneradmin 197121 11402752 Dec 30 21:56 RotationTracker-nuitka-onefile.exe
