@@ -1,0 +1,13 @@
+backend: _WindowsHotkeys | unavailable: -
+register errors: none
+start turn index: 0
+app in front while pressing keys: Untitled - Notepad
+pressed Ctrl+Alt+Right -> turn index 0
+pressed Ctrl+Alt+Right -> turn index 1
+pressed Ctrl+Alt+Right -> turn index 2
+pressed Ctrl+Alt+Left -> turn index 3
+app in front at the end: Untitled - Notepad
+RESULT: PASS (turn index 2, expected 2)
+in front for the tracker-in-front check: Puppet a6 brr v2 — Rotation Tracker v1.7.0
+one hotkey press with the tracker in front -> turn index 1 (expected 1)
+FINAL: PASS
