@@ -1,9 +1,9 @@
 
   Id MainWindowTitle
   -- ---------------
-6372 
-9756 Rotation Tracker v1.7.0
-9856 
-9900 
+3412 
+5772 Rotation Tracker v1.7.0
+8028 
+9048 
 
 
