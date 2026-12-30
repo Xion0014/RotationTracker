@@ -125,8 +125,11 @@ jobs:
           file dist/RotationTracker.app/Contents/MacOS/RotationTracker
       - name: Check the app can reach GitHub over https (needed for updates)
         run: |
-          dist/RotationTracker.app/Contents/MacOS/RotationTracker --selftest-network net.txt
-          cat net.txt
+          mkdir -p test-results
+          dist/RotationTracker.app/Contents/MacOS/RotationTracker --selftest-network net.txt \
+            > test-results/mac-net-output.txt 2>&1 || echo "exit code $?" >> test-results/mac-net-output.txt
+          cp net.txt test-results/mac-net.txt 2>/dev/null || echo "(no net.txt written)" > test-results/mac-net.txt
+          cat test-results/mac-net.txt test-results/mac-net-output.txt
           grep -q "^OK" net.txt
       - name: Smoke test (open the app and take a screenshot)
         run: |
@@ -185,7 +188,7 @@ jobs:
         if: always() && github.ref != 'refs/heads/main'
         run: |
           git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
-          git add -f test-results
+          mkdir -p test-results; git add -f test-results
           git commit -m "Mac test results" || exit 0
           for i in 1 2 3 4 5; do
             git pull --rebase origin "${GITHUB_REF#refs/heads/}" && git push origin "HEAD:${GITHUB_REF#refs/heads/}" && break
