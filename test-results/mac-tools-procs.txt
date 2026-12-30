@@ -1,0 +1,2 @@
+3386 dist/RotationTracker.app/Contents/MacOS/RotationTracker
+3392 /Users/runner/work/RotationTracker/RotationTracker/dist/RotationTracker.app/Contents/MacOS/RotationTracker --webview https://lufel.net/en/critical-calc/ 0 Critical Calculator — Rotation Tracker
