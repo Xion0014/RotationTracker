@@ -269,6 +269,9 @@ jobs:
           V4=$(python -c "import re;n=list(map(int,re.findall(r'\d+','$VER')))+[0,0,0,0];print('.'.join(map(str,n[:4])))")
           COMMON="--assume-yes-for-downloads --enable-plugin=tk-inter --windows-console-mode=disable \
             --include-module=webview.platforms.winforms --include-module=webview.platforms.edgechromium \
+            --include-module=webview.platforms.win32 --include-module=webview.platforms.mshtml \
+            --include-module=webview.dom --include-module=webview.models --include-module=webview.menu \
+            --include-module=webview.screen --include-module=webview.window \
             --include-package-data=webview --include-package-data=clr_loader --include-package-data=pythonnet \
             --include-module=clr \
             --include-package-data=certifi \
