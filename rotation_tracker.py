@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows release file
 MAC_ASSET = "RotationTracker-mac.zip"      # macOS release file (zipped RotationTracker.app)
@@ -1556,6 +1556,22 @@ TOOLS = [
 TOOLS_CREDIT = "Calculators by LufelNet (lufel.net)"
 WEBVIEW_EMBEDS = sys.platform == "win32"       # on Windows the page sits inside the tab
 
+# Optional ad blocking for the Tools tab (off by default: the ads pay for LufelNet's free site)
+AD_HOSTS = ["doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com",
+            "adtrafficquality.google", "googletagservices.com", "fundingchoicesmessages.google.com",
+            "amazon-adsystem.com", "adnxs.com", "taboola.com", "outbrain.com", "criteo.com", "criteo.net",
+            "pubmatic.com", "rubiconproject.com", "openx.net", "casalemedia.com", "3lift.com",
+            "sharethrough.com", "smartadserver.com", "yieldmo.com", "moatads.com", "adsrvr.org", "media.net"]
+AD_CSS = ("ins.adsbygoogle, .adsbygoogle, iframe[src*='doubleclick'], iframe[src*='googlesyndication'], "
+          "iframe[id^='google_ads_iframe'], div[id^='google_ads_iframe'], [id^='div-gpt-ad'], [data-ad-slot], "
+          "[data-google-query-id] { display: none !important; }")
+
+
+def webview2_ad_args():
+    """Edge WebView2 browser arguments that make ad networks' addresses fail to load."""
+    rules = ", ".join(f"MAP {h} ~NOTFOUND, MAP *.{h} ~NOTFOUND" for h in AD_HOSTS)
+    return f'--disable-features=ElasticOverscroll --host-resolver-rules="{rules}"' 
+
 
 def self_command():
     """Command that starts this app again (the exe, or python + this script)."""
@@ -1604,7 +1620,78 @@ def run_webview(url, parent, title):
             time.sleep(0.15)
         win.destroy()
 
-    webview.start(embed, private_mode=False, storage_path=os.path.join(data_dir(), "web"))
+    block = os.environ.get("RT_BLOCK_ADS") == "1"
+
+    def after_load():
+        if block:
+            try:
+                win.load_css(AD_CSS)                    # hide the empty ad boxes
+            except Exception:
+                pass
+        diag = os.environ.get("RT_WEB_DIAG")
+        if diag:                                        # used by the release tests
+            import threading as _t
+            import time as _time
+
+            def report():
+                _time.sleep(12)
+                js = ("(function(){var hosts=" + json.dumps(AD_HOSTS) + ";"
+                      "var res=performance.getEntriesByType('resource').map(function(e){return e.name;});"
+                      "var ads=res.filter(function(u){return hosts.some(function(h){return u.indexOf(h)>=0;});});"
+                      "var slots=[].slice.call(document.querySelectorAll('ins.adsbygoogle,iframe[id^=google_ads]'));"
+                      "var shown=slots.filter(function(e){return e.offsetHeight>0;}).length;"
+                      "return JSON.stringify({adScriptLoaded: !!(window.adsbygoogle && window.adsbygoogle.loaded),"
+                      "adRequests: ads.length, adSlots: slots.length, adSlotsShown: shown,"
+                      "title: document.title});})()")
+                try:
+                    out = win.evaluate_js(js)
+                except Exception as ex:
+                    out = f"error {ex}"
+                with open(diag, "a", encoding="utf-8") as f:
+                    f.write(f"block_ads={block} {out}\n")
+            _t.Thread(target=report, daemon=True).start()
+
+    win.events.loaded += after_load
+
+    def start_func():
+        if block and IS_MAC:
+            _mac_block_ads(win)
+        embed()
+
+    webview.start(start_func, private_mode=False,
+                  storage_path=os.path.join(data_dir(), "web-noads" if block else "web"))
+
+
+def _mac_block_ads(win):
+    """Safari-style content blocker on the Mac page view."""
+    try:
+        from PyObjCTools import AppHelper
+        import WebKit
+        from webview.platforms.cocoa import BrowserView
+    except Exception:
+        return
+    rules = json.dumps(
+        [{"trigger": {"url-filter": r"^https?://([^/]+\.)?" + h.replace(".", r"\.") + r"[:/]"},
+            "action": {"type": "block"}} for h in AD_HOSTS]
+        + [{"trigger": {"url-filter": ".*"}, "action": {"type": "css-display-none",
+                                                         "selector": AD_CSS.split("{")[0].strip()}}])
+
+    def install():
+        view = BrowserView.instances.get(win.uid)
+        if not view:
+            AppHelper.callLater(0.2, install)
+            return
+
+        def done(rule_list, error):
+            if rule_list is not None:
+                view.webview.configuration().userContentController().addContentRuleList_(rule_list)
+                view.webview.reload()
+
+        WebKit.WKContentRuleListStore.defaultStore() \
+            .compileContentRuleListForIdentifier_encodedContentRuleList_completionHandler_(
+                "rotationtracker-ads", rules, done)
+
+    AppHelper.callAfter(install)
 
 
 class FlatButton(tk.Label):
@@ -2880,8 +2967,18 @@ class App(tk.Tk):
                                 "the game doesn't use.\n") +
                              "• If a key doesn't work, another app may already use it. Pick another one.")
         tips.pack(fill="x", pady=(14, 0))
+
+        tk.Label(box, text="Tools", bg=BG, fg=FG, font=self.f(16, "bold"), anchor="w").pack(fill="x", pady=(22, 0))
+        self.block_ads_var = tk.BooleanVar(value=bool(self.cfg.get("block_ads")))
+        tk.Checkbutton(box, text="Block ads in the Tools tab", variable=self.block_ads_var,
+                       command=self._toggle_block_ads, bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG,
+                       activeforeground=FG, font=self.f(11, "bold"), anchor="w").pack(fill="x", pady=(4, 0))
+        ads_note = tk.Label(box, bg=BG, fg=MUTED, font=self.f(10), anchor="w", justify="left",
+                            text="Off by default. The ads are how LufelNet pays for its free calculators, so "
+                                 "consider leaving them on or supporting LufelNet another way.")
+        ads_note.pack(fill="x", pady=(2, 0))
         t.bind("<Configure>", lambda e: [w.configure(wraplength=max(200, e.width - 40))
-                                         for w in (intro, self.hk_status, tips)])
+                                         for w in (intro, self.hk_status, tips, ads_note)])
         self._hk_refresh()
 
     def _hk_refresh(self, errors=None):
@@ -3072,14 +3169,30 @@ class App(tk.Tk):
         self.update_idletasks()
         parent = frame.winfo_id() if WEBVIEW_EMBEDS else 0
         try:
+            env = clean_child_env()
+            if self.cfg.get("block_ads"):
+                env["RT_BLOCK_ADS"] = "1"
+                if sys.platform == "win32":
+                    env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = webview2_ad_args()
             self.tool_procs[key] = subprocess.Popen(
                 self_command() + ["--webview", url, str(parent), f"{label} \u2014 {APP_NAME}"],
-                env=clean_child_env(), cwd=os.path.dirname(os.path.abspath(sys.executable)))
+                env=env, cwd=os.path.dirname(os.path.abspath(sys.executable)))
             frame.msg.configure(fg=MUTED, text=f"Loading {label}\u2026" if WEBVIEW_EMBEDS else
                                 f"{label} is open in its own window.\nClose it there, then click its button "
                                 "to open it again.")
         except OSError as ex:
             frame.msg.configure(fg=NOTE_FG, text=f"Couldn't open the {label}: {ex}")
+
+    def _toggle_block_ads(self):
+        self.cfg["block_ads"] = bool(self.block_ads_var.get())
+        save_cfg(self.cfg)
+        # restart open calculators so the change applies
+        for key, proc in list(self.tool_procs.items()):
+            if proc.poll() is None:
+                proc.terminate()
+        self.tool_procs.clear()
+        if self.tool_current and self.nb.select() == str(self.tools_tab):
+            self.after(600, lambda: self.show_tool(self.tool_current))
 
     def _tool_reload(self):
         key = self.tool_current

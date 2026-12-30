@@ -66,21 +66,27 @@ jobs:
           ./dist/RotationTracker.exe --selftest-network net.txt
           cat net.txt
           grep -q "^OK" net.txt
-      - name: Screenshot the Tools tab (test branches)
+      - name: Screenshot the Tools tab, ads on and off (test branches)
         if: github.ref != 'refs/heads/main'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force test-results | Out-Null
-          $env:RT_OPEN_TOOL = "defense"
-          $p = Start-Process -FilePath "dist\RotationTracker.exe" -PassThru
-          Start-Sleep -Seconds 25
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("test-results\windows-tools.png")
-          Get-Process RotationTracker -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle | Format-Table | Out-String | Set-Content test-results\windows-tools.txt
-          Get-Process RotationTracker -ErrorAction SilentlyContinue | Stop-Process -Force
+          $env:RT_OPEN_TOOL = "critical"
+          $env:RT_WEB_DIAG = "$PWD\test-results\windows-webdiag.txt"
+          foreach ($mode in @("ads", "noads")) {
+            $cfg = "$env:USERPROFILE\.rotation_tracker.json"
+            if ($mode -eq "noads") { '{"block_ads": true}' | Set-Content $cfg } else { Remove-Item $cfg -ErrorAction SilentlyContinue }
+            Start-Process -FilePath "dist\RotationTracker.exe" | Out-Null
+            Start-Sleep -Seconds 30
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("test-results\windows-tools-$mode.png")
+            Get-Process RotationTracker -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 3
+          }
+          Get-Content test-results\windows-webdiag.txt -ErrorAction SilentlyContinue
       - name: Save test results to the test branch
         if: always() && github.ref != 'refs/heads/main'
         shell: bash
@@ -149,15 +155,21 @@ jobs:
           codesign --verify --deep --strict dist/RotationTracker.app >> test-results/mac-info.txt 2>&1 \
             && echo "codesign OK" >> test-results/mac-info.txt
           echo "FAILED=${FAILED:-0}" >> "$GITHUB_ENV"
-      - name: Screenshot the calculator window (test branches)
+      - name: Screenshot the calculator window, ads on and off (test branches)
         if: github.ref != 'refs/heads/main'
         run: |
           mkdir -p test-results
-          RT_OPEN_TOOL=critical dist/RotationTracker.app/Contents/MacOS/RotationTracker > test-results/mac-tools-output.txt 2>&1 &
-          sleep 25
-          screencapture -x test-results/mac-tools.png || true
-          pgrep -fl RotationTracker > test-results/mac-tools-procs.txt || true
-          pkill -f RotationTracker || true
+          for mode in ads noads; do
+            if [ "$mode" = noads ]; then echo '{"block_ads": true}' > ~/.rotation_tracker.json; else rm -f ~/.rotation_tracker.json; fi
+            RT_OPEN_TOOL=critical RT_WEB_DIAG="$PWD/test-results/mac-webdiag.txt" \
+              dist/RotationTracker.app/Contents/MacOS/RotationTracker >> test-results/mac-tools-output.txt 2>&1 &
+            sleep 30
+            screencapture -x "test-results/mac-tools-$mode.png" || true
+            pkill -f RotationTracker || true
+            sleep 3
+          done
+          rm -f ~/.rotation_tracker.json
+          cat test-results/mac-webdiag.txt || true
       - name: Zip app
         run: ditto -c -k --keepParent dist/RotationTracker.app RotationTracker-mac.zip
       - name: Test the Mac updater (swap an installed copy for the new zip)
