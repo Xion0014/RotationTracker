@@ -1,2 +1,4 @@
 nk-folder/rotation_tracker.dist/RotationTracker.exe: OK latest=v1.7.1 asset=yes
 nk-onefile/RotationTracker.exe: OK latest=v1.7.1 asset=yes
+nk-folder/rotation_tracker.dist/RotationTracker.exe: OK latest=v1.7.1 asset=yes
+nk-onefile/RotationTracker.exe: OK latest=v1.7.1 asset=yes

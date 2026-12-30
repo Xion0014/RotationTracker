@@ -40,7 +40,7 @@ Nuitka-Scons: Onefile C compiler: cl (cl 14.5).
 Nuitka-Scons: Onefile C linking.
 Nuitka-Scons: Compiled 1 C files using clcache with 0 cache hits and 1 cache misses.
 Nuitka-Onefile: Using compression for onefile payload.
-Nuitka-Onefile: Onefile payload compression ratio (27.17%) size 41607829 to 11306838.
+Nuitka-Onefile: Onefile payload compression ratio (27.17%) size 41607829 to 11306817.
 Nuitka-Onefile: Keeping onefile build directory 'nk-onefile\rotation_tracker.onefile-build'.
 Nuitka: Keeping dist folder 'nk-onefile\rotation_tracker.dist' for inspection, no need to use it.
 Nuitka: Keeping build directory 'nk-onefile\rotation_tracker.build'.
