@@ -76,7 +76,7 @@ APP_NAME = "Rotation Tracker"
 
 # Bump this and push to main: GitHub Actions builds the exe and publishes a release,
 # and everyone's app offers the update.
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.9.0"
 GITHUB_REPO = "Xion0014/RotationTracker"
 EXE_ASSET = "RotationTracker.exe"          # Windows single-file release (older installs)
 WIN_ZIP_ASSET = "RotationTracker-windows.zip"  # Windows folder release (zipped RotationTracker folder)
@@ -1692,8 +1692,12 @@ class GlobalHotkeys:
 TOOLS = [
     ("defense", "Defense Calculator", "https://lufel.net/en/defense-calc/"),
     ("critical", "Critical Calculator", "https://lufel.net/en/critical-calc/"),
+    ("rotmaker", "Rotation Maker", "https://p5x-rotations.com/vfrp/"),
 ]
-TOOLS_CREDIT = "Calculators by LufelNet (lufel.net)"
+TOOL_CREDITS = {"defense": "Calculators by LufelNet (lufel.net)",
+                "critical": "Calculators by LufelNet (lufel.net)",
+                "rotmaker": "Rotation Maker by Koduck (p5x-rotations.com)"}
+TOOLS_CREDIT = TOOL_CREDITS["defense"]
 WEBVIEW_EMBEDS = sys.platform == "win32"       # on Windows the page sits inside the tab
 
 # Optional ad blocking for the Tools tab (off by default: the ads pay for LufelNet's free site)
@@ -1719,7 +1723,8 @@ def run_webview(url, parent, title):
     parent = int(parent or 0)
     marker = f"RTWEB-{os.getpid()}"
     win = webview.create_window(marker if parent else title, url, width=1000, height=760,
-                                frameless=bool(parent), easy_drag=False, background_color="#16181d")
+                                frameless=bool(parent), easy_drag=False, background_color="#16181d",
+                                on_top=(not parent and os.environ.get("RT_ON_TOP") == "1"))
 
     def embed():
         if not parent or sys.platform != "win32":
@@ -3191,11 +3196,20 @@ class App(tk.Tk):
                        command=self._toggle_block_ads, bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG,
                        activeforeground=FG, font=self.f(11, "bold"), anchor="w").pack(fill="x", pady=(4, 0))
         ads_note = tk.Label(box, bg=BG, fg=MUTED, font=self.f(10), anchor="w", justify="left",
-                            text="Off by default. The ads are how LufelNet pays for its free calculators, so "
-                                 "consider leaving them on or supporting LufelNet another way.")
+                            text="Off by default. The ads are how these free sites pay for themselves, so "
+                                 "consider leaving them on or supporting LufelNet and Koduck another way.")
         ads_note.pack(fill="x", pady=(2, 0))
+        self.popout_top_var = tk.BooleanVar(value=bool(self.cfg.get("popout_on_top")))
+        tk.Checkbutton(box, text=("Keep popped-out tools on top of other windows" if WEBVIEW_EMBEDS else
+                                  "Keep tool windows on top of other windows"), variable=self.popout_top_var,
+                       command=self._toggle_popout_top, bg=BG, fg=FG, selectcolor=PANEL, activebackground=BG,
+                       activeforeground=FG, font=self.f(11, "bold"), anchor="w").pack(fill="x", pady=(10, 0))
+        top_note = tk.Label(box, bg=BG, fg=MUTED, font=self.f(10), anchor="w", justify="left",
+                            text="Handy for keeping a calculator over the game. Works when the game runs in "
+                                 "windowed or borderless mode.")
+        top_note.pack(fill="x", pady=(2, 0))
         t.bind("<Configure>", lambda e: [w.configure(wraplength=max(200, e.width - 40))
-                                         for w in (intro, self.hk_status, tips, ads_note)])
+                                         for w in (intro, self.hk_status, tips, ads_note, top_note)])
         self._hk_refresh()
 
     def _hk_refresh(self, errors=None):
@@ -3326,17 +3340,24 @@ class App(tk.Tk):
     def _build_tools_tab(self):
         t = self.tools_tab
         self.tool_procs, self.tool_frames, self.tool_btns = {}, {}, {}
+        self.tool_popped = set()          # tools showing in their own window instead of the tab
         self.tool_current = None
         top = tk.Frame(t, bg=BG)
-        top.pack(fill="x", padx=10, pady=(10, 6))
+        top.pack(fill="x", padx=10, pady=(10, 0))
         for key, label, url in TOOLS:
             b = self._btn(top, label, lambda k=key: self.show_tool(k), size=11, pady=5)
             b.pack(side="left", padx=(0, 6))
             self.tool_btns[key] = b
-        self._btn(top, "Open in browser", self._tool_in_browser).pack(side="right")
-        self._btn(top, "Reload", self._tool_reload).pack(side="right", padx=(0, 6))
-        tk.Label(t, text=TOOLS_CREDIT + ("" if WEBVIEW_EMBEDS else "  \u00b7  opens in its own window"),
-                 bg=BG, fg=MUTED, font=self.f(9), anchor="w").pack(side="bottom", fill="x", padx=12, pady=(0, 6))
+        bar = tk.Frame(t, bg=BG)
+        bar.pack(fill="x", padx=10, pady=(6, 6))
+        self._btn(bar, "Open in browser", self._tool_in_browser).pack(side="right")
+        self._btn(bar, "Reload", self._tool_reload).pack(side="right", padx=(0, 6))
+        self.tool_pop_btn = self._btn(bar, "\u2197 Pop out", self._tool_toggle_popout)
+        if WEBVIEW_EMBEDS:
+            self.tool_pop_btn.pack(side="right", padx=(0, 6))
+        self.tool_send_btn = self._btn(bar, "Send copied rotation to Paste", self._tool_send_copied)
+        self.tool_credit = tk.Label(t, text=TOOLS_CREDIT, bg=BG, fg=MUTED, font=self.f(9), anchor="w")
+        self.tool_credit.pack(side="bottom", fill="x", padx=12, pady=(0, 6))
         self.tool_body = tk.Frame(t, bg=BG)
         self.tool_body.pack(fill="both", expand=True, padx=10, pady=(0, 6))
         for key, label, url in TOOLS:
@@ -3370,6 +3391,12 @@ class App(tk.Tk):
             if isinstance(b, FlatButton):
                 b._colors = (ACCENT if k == key else PANEL, "white" if k == key else FG, ACCENT, "white")
         self.tool_hint.place_forget()
+        self.tool_credit.configure(text=TOOL_CREDITS.get(key, TOOLS_CREDIT) +
+                                   ("" if WEBVIEW_EMBEDS else "  \u00b7  opens in its own window"))
+        if key == "rotmaker":
+            self.tool_send_btn.pack(side="left")
+        else:
+            self.tool_send_btn.pack_forget()
         for k, f in self.tool_frames.items():
             if k == key:
                 f.pack(fill="both", expand=True)
@@ -3381,22 +3408,104 @@ class App(tk.Tk):
                                                  f"Use \u201cOpen in browser\u201d to open the {label}.")
             return
         proc = self.tool_procs.get(key)
+        if key in self.tool_popped and not (proc and proc.poll() is None):
+            self.tool_popped.discard(key)          # its window was closed: show it in the tab again
+            proc = None
+        self._tool_update_popbtn()
+        if key in self.tool_popped:
+            self._tool_popped_msg(key)
+            return
         if proc and proc.poll() is None:
             return                       # already showing (or, on a Mac, its window is open)
+        self._tool_start(key, popped=False)
+
+    def _tool_start(self, key, popped):
+        key, label, url = next(t for t in TOOLS if t[0] == key)
+        frame = self.tool_frames[key]
         self.update_idletasks()
-        parent = frame.winfo_id() if WEBVIEW_EMBEDS else 0
+        parent = frame.winfo_id() if (WEBVIEW_EMBEDS and not popped) else 0
         try:
             env = clean_child_env()
             if self.cfg.get("block_ads"):
                 env["RT_BLOCK_ADS"] = "1"
+            if parent == 0 and self.cfg.get("popout_on_top"):
+                env["RT_ON_TOP"] = "1"
             self.tool_procs[key] = subprocess.Popen(
                 self_command() + ["--webview", url, str(parent), f"{label} \u2014 {APP_NAME}"],
                 env=env, cwd=os.path.dirname(os.path.abspath(app_executable())))
-            frame.msg.configure(fg=MUTED, text=f"Loading {label}\u2026" if WEBVIEW_EMBEDS else
-                                f"{label} is open in its own window.\nClose it there, then click its button "
-                                "to open it again.")
+            if popped:
+                self.tool_popped.add(key)
+                self._tool_popped_msg(key)
+                self._tool_watch_popped()
+            else:
+                frame.msg.configure(fg=MUTED, text=f"Loading {label}\u2026" if WEBVIEW_EMBEDS else
+                                    f"{label} is open in its own window.\nClose it there, then click its button "
+                                    "to open it again.")
         except OSError as ex:
             frame.msg.configure(fg=NOTE_FG, text=f"Couldn't open the {label}: {ex}")
+        self._tool_update_popbtn()
+
+    # ---- pop a tool out into its own window (Windows; on a Mac tools always have their own window) ----
+    def _tool_popped_msg(self, key):
+        label = next(t[1] for t in TOOLS if t[0] == key)
+        self.tool_frames[key].msg.configure(
+            fg=MUTED, text=f"{label} is popped out in its own window.\n\n"
+                           "Move it next to the game or onto another screen. Close that window,\n"
+                           "or click \u201cBring back\u201d above, to show it here again.")
+
+    def _tool_update_popbtn(self):
+        popped = self.tool_current in self.tool_popped
+        self.tool_pop_btn.configure(text="\u2199 Bring back" if popped else "\u2197 Pop out")
+
+    def _tool_toggle_popout(self):
+        key = self.tool_current
+        if not key or not self.tools_ok:
+            return
+        proc = self.tool_procs.pop(key, None)
+        if proc and proc.poll() is None:
+            proc.terminate()
+        if key in self.tool_popped:
+            self.tool_popped.discard(key)
+            self.after(300, lambda: self.show_tool(key))
+        else:
+            self.after(300, lambda: self._tool_start(key, popped=True))
+
+    def _tool_watch_popped(self):
+        """When a popped-out window is closed, put that tool back in the tab."""
+        if getattr(self, "_tool_watching", False):
+            return
+        self._tool_watching = True
+
+        def check():
+            for key in list(self.tool_popped):
+                proc = self.tool_procs.get(key)
+                if not (proc and proc.poll() is None):
+                    self.tool_popped.discard(key)
+                    self.tool_procs.pop(key, None)
+                    label = next(t[1] for t in TOOLS if t[0] == key)
+                    self.tool_frames[key].msg.configure(fg=MUTED, text=f"Loading {label}\u2026")
+                    if key == self.tool_current and self.nb.select() == str(self.tools_tab):
+                        self.show_tool(key)
+                    self._tool_update_popbtn()
+            if self.tool_popped:
+                self.after(700, check)
+            else:
+                self._tool_watching = False
+        self.after(700, check)
+
+    def _tool_send_copied(self):
+        """Rotation Maker: take the rotation the user copied on the site and open it in the Paste tab."""
+        try:
+            clip = self.clipboard_get()
+        except tk.TclError:
+            clip = ""
+        if not clip.strip():
+            messagebox.showinfo(APP_NAME, "Nothing is copied yet.\n\nIn the Rotation Maker, copy your rotation "
+                                          "(its copy or export button, or select the text and press Ctrl+C), "
+                                          "then click this button again.", parent=self)
+            return
+        self.nb.select(self.paste_tab)
+        self.paste_from_clipboard()
 
     def _toggle_block_ads(self):
         self.cfg["block_ads"] = bool(self.block_ads_var.get())
@@ -3406,8 +3515,22 @@ class App(tk.Tk):
             if proc.poll() is None:
                 proc.terminate()
         self.tool_procs.clear()
+        self.tool_popped.clear()
+        self._tool_update_popbtn()
         if self.tool_current and self.nb.select() == str(self.tools_tab):
             self.after(600, lambda: self.show_tool(self.tool_current))
+
+    def _toggle_popout_top(self):
+        self.cfg["popout_on_top"] = bool(self.popout_top_var.get())
+        save_cfg(self.cfg)
+        # reopen the tool windows that are open so the change applies
+        for key in [k for k, p in self.tool_procs.items() if p.poll() is None and
+                    (k in self.tool_popped or not WEBVIEW_EMBEDS)]:
+            self.tool_procs.pop(key).terminate()
+            if WEBVIEW_EMBEDS:
+                self.after(400, lambda k=key: self._tool_start(k, popped=True))
+            elif key == self.tool_current:
+                self.after(400, lambda k=key: self.show_tool(k))
 
     def _tool_reload(self):
         key = self.tool_current
@@ -3416,7 +3539,10 @@ class App(tk.Tk):
         proc = self.tool_procs.pop(key, None)
         if proc and proc.poll() is None:
             proc.terminate()
-        self.after(300, lambda: self.show_tool(key))
+        if key in self.tool_popped:
+            self.after(300, lambda: self._tool_start(key, popped=True))
+        else:
+            self.after(300, lambda: self.show_tool(key))
 
     def _tool_in_browser(self):
         import webbrowser
@@ -3493,6 +3619,9 @@ def main():
     app = App(start)
     if os.environ.get("RT_OPEN_TOOL"):           # used by the release tests
         app.after(500, lambda: (app.nb.select(app.tools_tab), app.show_tool(os.environ["RT_OPEN_TOOL"])))
+        if os.environ.get("RT_POPOUT_TOOL"):
+            app.after(1500, lambda: app.show_tool(os.environ["RT_POPOUT_TOOL"]))
+            app.after(2500, app._tool_toggle_popout)
     app.mainloop()
 
 

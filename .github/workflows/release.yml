@@ -304,15 +304,21 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force test-results | Out-Null
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $env:RT_OPEN_TOOL = "defense"
           $env:RT_WEB_DIAG = "$PWD\test-results\windows-folder-webdiag.txt"
-          Start-Process -FilePath "RotationTracker\RotationTracker.exe" | Out-Null
-          Start-Sleep -Seconds 30
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("test-results\windows-folder-tools.png")
-          Get-Process RotationTracker -ErrorAction SilentlyContinue | Stop-Process -Force
+          function Shot($name, $tool, $popout) {
+            $env:RT_OPEN_TOOL = $tool; $env:RT_POPOUT_TOOL = $popout
+            Start-Process -FilePath "RotationTracker\RotationTracker.exe" | Out-Null
+            Start-Sleep -Seconds 35
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("test-results\windows-folder-$name.png")
+            Get-Process RotationTracker -ErrorAction SilentlyContinue | Stop-Process -Force
+            Start-Sleep -Seconds 3
+          }
+          Shot "tools" "defense" ""
+          Shot "rotmaker" "rotmaker" ""
+          Shot "popout" "critical" "critical"
       - name: Save test results to the test branch
         if: always() && github.ref != 'refs/heads/main'
         run: |
