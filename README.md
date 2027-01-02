@@ -105,15 +105,18 @@ Your saved rotations, newest first, with the type, boss and number of turns. The
 
 ### Tools
 
-LufelNet's **Defense Calculator** and **Critical Calculator**, without opening a web browser. Pick one at the top of the tab.
+LufelNet's **Defense Calculator** and **Critical Calculator**, and Koduck's **Rotation Maker**, without opening a web browser. Pick one at the top of the tab.
 
-- **Windows:** the calculator loads inside the Tools tab (it uses Microsoft Edge WebView2, which comes with Windows 10 and 11).
-- **Mac:** the calculator opens in the app's own window. Click its button again to reopen it after closing.
+- **Windows:** the tool loads inside the Tools tab (it uses Microsoft Edge WebView2, which comes with Windows 10 and 11).
+- **Pop out** (Windows) moves the tool into its own window, so you can keep a calculator open next to the game while you flip turns on the Tracker tab. You can pop out several tools at once. **Bring back**, or closing that window, puts it back in the tab. Popping out reloads the page, so enter your numbers after popping out.
+- **Mac:** each tool opens in its own window. Click its button again to reopen it after closing.
+- To keep popped-out tools above the game, tick **Keep popped-out tools on top of other windows** in **Settings** (the game has to be in windowed or borderless mode).
 - **Reload** reloads the page; **Open in browser** opens it in your normal browser instead.
+- **Rotation Maker:** build a rotation on the site, copy it, then click **Send copied rotation to Paste**. It opens in the Paste tab, where you can check it, load it and save it.
 
-The calculators are made by LufelNet ([lufel.net](https://lufel.net)); the app just shows their pages.
+The calculators are made by LufelNet ([lufel.net](https://lufel.net)) and the Rotation Maker by Koduck ([p5x-rotations.com](https://p5x-rotations.com/vfrp/)); the app just shows their pages.
 
-**Ads:** the pages show LufelNet's ads, which pay for the free site. If you'd rather not see them, tick **Block ads in the Tools tab** on the Settings tab (off by default). Please consider supporting LufelNet another way if you do.
+**Ads:** the pages may show ads, which pay for these free sites. If you'd rather not see them, tick **Block ads in the Tools tab** on the Settings tab (off by default). Please consider supporting LufelNet and Koduck another way if you do.
 
 ### Settings: hotkeys that work in the game
 
@@ -197,4 +200,4 @@ Badges show friendlier names: `Gd` → **Guard**, Kotone's `Ast` → **Go for Br
 
 ## License and privacy
 
-Rotation Tracker is open source under the [MIT license](LICENSE). It sends nothing about you anywhere: it only asks GitHub for updates (you can turn that off in **Settings → Updates**) and loads LufelNet's pages when you open the **Tools** tab. Details are in the [code signing policy](CODE_SIGNING_POLICY.md#privacy-policy).
+Rotation Tracker is open source under the [MIT license](LICENSE). It sends nothing about you anywhere: it only asks GitHub for updates (you can turn that off in **Settings → Updates**) and loads LufelNet's or Koduck's pages when you open a tool in the **Tools** tab. Details are in the [code signing policy](CODE_SIGNING_POLICY.md#privacy-policy).

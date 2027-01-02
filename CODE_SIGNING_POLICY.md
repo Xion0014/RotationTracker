@@ -24,7 +24,7 @@ Every signing request is approved by an approver. All members use multi-factor a
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. In detail:
 
 - **Update checks:** when the app starts it asks GitHub (`api.github.com`) whether a newer version exists, and downloads it from GitHub if you choose to update. You can turn the check off in **Settings → Updates**. The request contains nothing about you or your rotations.
-- **Tools tab:** when you open a calculator, the app loads that page from LufelNet (`lufel.net`), like a web browser would. LufelNet's own privacy policy applies to that page.
+- **Tools tab:** when you open a tool, the app loads that page from LufelNet (`lufel.net`) or Koduck's Rotation Maker (`p5x-rotations.com`), like a web browser would. That site's own privacy policy applies to its page.
 - Rotations, settings and saved files stay on your computer.
 
 ## Setting it up (for maintainers)
