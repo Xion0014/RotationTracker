@@ -1,0 +1,26 @@
+[5052 block_ads=False] started
+[5052 block_ads=False] import clr_loader: ok
+[5052 block_ads=False] import pythonnet: ok
+[5052 block_ads=False] import clr: ok
+[5052 block_ads=False] import webview.platforms.winforms: ok
+[5052 block_ads=False] page loaded
+[5052 block_ads=False] result {"adScriptLoaded":false,"adRequests":10,"adSlots":0,"adSlotsShown":0,"title":"Defense Reduction Calc. | Lufelnet Persona 5: The Phantom X","detail":{"securepubads.g.doubleclick.net status=0 got-data":2,"gum.criteo.com status=200 no-data":1,"match.adsrvr.org status=200 no-data":1,"c.amazon-adsystem.com status=0 no-data":1,"securepubads.g.doubleclick.net status=200 got-data":2,"config.aps.amazon-adsystem.com status=0 no-data":1,"c.amazon-adsystem.com status=200 no-data":1,"ad.doubleclick.net status=0 no-data":1}}
+[8936 block_ads=False] started
+[8936 block_ads=False] import clr_loader: ok
+[8936 block_ads=False] import pythonnet: ok
+[8936 block_ads=False] import clr: ok
+[8936 block_ads=False] import webview.platforms.winforms: ok
+[8936 block_ads=False] page loaded
+[8936 block_ads=False] result {"adScriptLoaded":false,"adRequests":0,"adSlots":0,"adSlotsShown":0,"title":"Velvet Frequency Rotation Planner","detail":{}}
+[1572 block_ads=False] started
+[1572 block_ads=False] import clr_loader: ok
+[1572 block_ads=False] import pythonnet: ok
+[1572 block_ads=False] import clr: ok
+[1572 block_ads=False] import webview.platforms.winforms: ok
+[1368 block_ads=False] started
+[1368 block_ads=False] import clr_loader: ok
+[1368 block_ads=False] import pythonnet: ok
+[1368 block_ads=False] import clr: ok
+[1368 block_ads=False] import webview.platforms.winforms: ok
+[1368 block_ads=False] page loaded
+[1368 block_ads=False] result {"adScriptLoaded":false,"adRequests":18,"adSlots":0,"adSlotsShown":0,"title":"Critical Rate Calc. | Lufelnet Persona 5: The Phantom X","detail":{"securepubads.g.doubleclick.net status=0 no-data":2,"c.amazon-adsystem.com status=0 no-data":1,"gum.criteo.com status=200 no-data":1,"match.adsrvr.org status=200 no-data":1,"ad.doubleclick.net status=0 no-data":7,"config.aps.amazon-adsystem.com status=0 no-data":1,"c.amazon-adsystem.com status=200 no-data":1,"ib.adnxs.com status=200 no-data":1,"securepubads.g.doubleclick.net status=200 got-data":1,"sync.smartadserver.com status=0 no-data":1,"securepubads.g.doubleclick.net status=200 no-data":1}}
